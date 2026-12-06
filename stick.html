@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050a08">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>云端猎杀 · STICK LINK</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050a08'/%3E%3Cpath d='M16 4l4 12 10 4-10 2-4 8-4-8-10-2 10-4z' fill='%23b8ff2c'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --lime:#b8ff2c;
+    --lime2:#88ff00;
+    --cyan:#7de8ff;
+    --amber:#ffc857;
+    --red:#ff4b35;
+    --bg:#040906;
+    --panel:rgba(9,24,16,.78);
+    --line:rgba(184,255,44,.24);
+    --line2:rgba(184,255,44,.10);
+    --text:#d9ebd1;
+    --muted:#78907c;
+    --safe-top:env(safe-area-inset-top,0px);
+    --safe-bottom:env(safe-area-inset-bottom,0px);
+    --safe-left:env(safe-area-inset-left,0px);
+    --safe-right:env(safe-area-inset-right,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:var(--bg);
+    color:var(--text);font-family:"SFMono-Regular",Consolas,"Liberation Mono","Courier New",monospace;
+    touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;
+  }
+  body{position:fixed;inset:0;}
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(circle at 72% 18%,rgba(36,92,54,.38),transparent 34%),
+      radial-gradient(circle at 12% 80%,rgba(17,60,51,.4),transparent 38%),
+      linear-gradient(115deg,#040906 0%,#06110c 52%,#030604 100%);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.5;
+    background-image:
+      linear-gradient(rgba(184,255,44,.035) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(184,255,44,.035) 1px,transparent 1px);
+    background-size:38px 38px;
+    mask-image:radial-gradient(circle at 50% 45%,black,transparent 86%);
+  }
+  #app{
+    position:relative;z-index:2;width:100%;height:100%;height:100dvh;
+    display:flex;flex-direction:column;
+    padding:calc(8px + var(--safe-top)) calc(10px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(10px + var(--safe-left));
+  }
+  header{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    min-height:42px;padding:4px 2px 8px;border-bottom:1px solid var(--line2);
+  }
+  .brand{display:flex;align-items:center;gap:10px;min-width:0;}
+  .brand .mark{
+    width:24px;height:24px;flex:0 0 auto;position:relative;
+    border:1px solid var(--lime);transform:rotate(45deg);
+    box-shadow:0 0 12px rgba(184,255,44,.22);
+  }
+  .brand .mark::after{content:"";position:absolute;inset:5px;background:var(--lime);box-shadow:0 0 8px var(--lime);}
+  .brand h1{
+    margin:0;font-size:14px;line-height:1.1;letter-spacing:.14em;color:#eaffdd;font-weight:800;
+    white-space:nowrap;
+  }
+  .brand small{display:block;margin-top:2px;font-size:7px;letter-spacing:.22em;color:var(--muted);font-weight:400;}
+  .linkbox{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+  .status{
+    display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--line);
+    background:rgba(3,10,6,.5);font-size:8px;letter-spacing:.1em;color:var(--muted);
+  }
+  .status .dot{width:6px;height:6px;border-radius:50%;background:#48584c;box-shadow:none;}
+  .status.online{color:var(--lime);border-color:rgba(184,255,44,.5);}
+  .status.online .dot{background:var(--lime);box-shadow:0 0 8px var(--lime);animation:pulse 1.6s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+  .latency{font-size:8px;color:var(--cyan);min-width:54px;text-align:right;}
+  main{
+    flex:1;min-height:0;display:grid;
+    grid-template-columns:minmax(132px,.78fr) minmax(180px,1.35fr) minmax(180px,1fr);
+    gap:10px;padding-top:8px;
+  }
+  .panel{
+    position:relative;border:1px solid var(--line2);
+    background:linear-gradient(165deg,rgba(10,30,20,.6),rgba(3,9,6,.62));
+    padding:9px;min-height:0;
+  }
+  .panel::before,.panel::after{content:"";position:absolute;width:8px;height:8px;pointer-events:none;}
+  .panel::before{left:-1px;top:-1px;border-left:1px solid var(--lime);border-top:1px solid var(--lime);}
+  .panel::after{right:-1px;bottom:-1px;border-right:1px solid var(--lime);border-bottom:1px solid var(--lime);}
+  .panel-title{
+    display:flex;justify-content:space-between;align-items:center;
+    font-size:8px;letter-spacing:.16em;color:var(--lime);margin-bottom:8px;
+  }
+  .panel-title span{color:var(--muted);letter-spacing:.06em;}
+  .left-panel{display:flex;flex-direction:column;gap:8px;overflow:hidden;}
+  .mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+  .mode-btn{
+    padding:8px 4px;border:1px solid var(--line);background:rgba(184,255,44,.025);
+    color:var(--muted);font:inherit;font-size:8px;letter-spacing:.08em;cursor:pointer;
+  }
+  .mode-btn.active{background:rgba(184,255,44,.16);border-color:var(--lime);color:var(--lime);box-shadow:inset 0 0 14px rgba(184,255,44,.08);}
+  .btn{
+    font:inherit;cursor:pointer;border:1px solid var(--line);color:var(--lime);
+    background:rgba(184,255,44,.04);padding:8px 7px;font-size:8px;letter-spacing:.09em;
+  }
+  .btn:active,.btn.active{background:rgba(184,255,44,.18);}
+  .btn.wide{width:100%;}
+  .btn.primary{background:var(--lime);color:#061006;border-color:var(--lime);font-weight:700;}
+  .btn.primary:active{filter:brightness(1.12);}
+  .btn.ghost{color:var(--muted);border-color:var(--line2);}
+  .mini-note{font-size:7px;line-height:1.65;color:var(--muted);}
+  .mini-note b{color:var(--lime);font-weight:400;}
+  .setting-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:7px;color:var(--muted);}
+  .setting-row output{color:var(--lime);font-size:8px;}
+  input[type="range"]{
+    -webkit-appearance:none;appearance:none;width:100%;height:3px;background:rgba(184,255,44,.16);
+    outline:none;margin:5px 0 0;border-radius:0;
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:14px;height:14px;background:var(--lime);
+    border:2px solid #061006;box-shadow:0 0 8px rgba(184,255,44,.6);
+  }
+  input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:0;background:var(--lime);}
+  .toggle-row{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+  .toggle{
+    border:1px solid var(--line2);background:rgba(0,0,0,.12);color:var(--muted);
+    font:inherit;font-size:7px;padding:6px 3px;cursor:pointer;letter-spacing:.04em;
+  }
+  .toggle.active{color:var(--lime);border-color:var(--line);background:rgba(184,255,44,.1);}
+  .center-panel{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:7px;padding:8px;overflow:hidden;
+  }
+  .stick-wrap{position:relative;width:min(56vh,240px);height:min(56vh,240px);max-width:100%;max-height:100%;touch-action:none;}
+  .stick-wrap::before,.stick-wrap::after{
+    content:"";position:absolute;left:50%;top:50%;background:rgba(184,255,44,.14);
+    transform:translate(-50%,-50%);pointer-events:none;
+  }
+  .stick-wrap::before{width:100%;height:1px;}
+  .stick-wrap::after{width:1px;height:100%;}
+  #stickBase{
+    position:absolute;inset:7%;border-radius:50%;
+    border:1px solid rgba(184,255,44,.4);
+    background:
+      radial-gradient(circle at 50% 50%,rgba(184,255,44,.06),transparent 68%),
+      repeating-radial-gradient(circle at 50% 50%,rgba(184,255,44,.10) 0 1px,transparent 1px 21px);
+    box-shadow:inset 0 0 50px rgba(0,0,0,.55),0 0 24px rgba(184,255,44,.04);
+    touch-action:none;
+  }
+  #stickBase::before{
+    content:"";position:absolute;inset:18%;border-radius:50%;border:1px dashed rgba(184,255,44,.1);
+  }
+  #stickBase::after{
+    content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;
+    background:rgba(184,255,44,.4);border-radius:50%;
+  }
+  #stickKnob{
+    position:absolute;left:50%;top:50%;width:31%;height:31%;border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 34% 30%,rgba(219,255,160,.35),rgba(184,255,44,.12) 42%,rgba(10,30,18,.9) 75%);
+    border:1px solid rgba(184,255,44,.75);
+    box-shadow:0 0 16px rgba(184,255,44,.22),inset 0 0 18px rgba(0,0,0,.5);
+    pointer-events:none;
+  }
+  #stickKnob::after{
+    content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;
+    background:var(--lime);box-shadow:0 0 8px var(--lime);
+  }
+  .center-label{font-size:8px;letter-spacing:.18em;color:var(--lime);text-align:center;}
+  .center-sub{font-size:7px;letter-spacing:.05em;color:var(--muted);text-align:center;line-height:1.5;}
+  .gyro-indicator{
+    position:absolute;inset:14%;border-radius:50%;border:1px solid rgba(125,232,255,.12);
+    opacity:0;transition:opacity .3s;pointer-events:none;
+  }
+  .gyro-indicator.on{opacity:1;}
+  .gyro-indicator::before,.gyro-indicator::after{
+    content:"";position:absolute;left:50%;top:50%;background:rgba(125,232,255,.45);
+    transform:translate(-50%,-50%);
+  }
+  .gyro-indicator::before{width:62%;height:1px;}
+  .gyro-indicator::after{height:62%;width:1px;}
+  #gyroDot{
+    position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;
+    background:var(--cyan);box-shadow:0 0 9px var(--cyan);left:50%;top:50%;pointer-events:none;
+    transition:opacity .2s;
+  }
+  .right-panel{display:flex;gap:9px;padding:8px;}
+  .throttle-col{width:46px;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:5px;}
+  .throttle-label{font-size:7px;color:var(--muted);letter-spacing:.08em;}
+  #throttleTrack{
+    position:relative;flex:1;width:26px;min-height:100px;border:1px solid var(--line);
+    background:linear-gradient(to top,rgba(184,255,44,.12),rgba(0,0,0,.18));
+    touch-action:none;overflow:hidden;
+  }
+  #throttleTrack::before{
+    content:"";position:absolute;inset:0;background-image:repeating-linear-gradient(0deg,transparent 0 9px,rgba(184,255,44,.12) 9px 10px);
+    pointer-events:none;
+  }
+  #throttleFill{
+    position:absolute;left:0;right:0;bottom:0;background:linear-gradient(to top,rgba(136,255,0,.22),rgba(184,255,44,.68));
+    pointer-events:none;
+  }
+  #throttleKnob{
+    position:absolute;left:50%;width:34px;height:6px;margin-left:-17px;margin-bottom:-3px;
+    background:var(--lime);box-shadow:0 0 9px rgba(184,255,44,.6);pointer-events:none;
+  }
+  .throttle-value{font-size:9px;color:var(--lime);}
+  .action-col{flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0;}
+  .action-btn{
+    position:relative;width:100%;aspect-ratio:1.25/1;max-height:120px;
+    border:1px solid rgba(184,255,44,.4);
+    background:linear-gradient(160deg,rgba(20,46,24,.95),rgba(5,13,8,.95));
+    color:var(--lime);font:inherit;cursor:pointer;overflow:hidden;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    box-shadow:inset 0 0 28px rgba(184,255,44,.04);
+    touch-action:none;
+  }
+  .action-btn::before{
+    content:"";position:absolute;inset:6px;border:1px solid rgba(184,255,44,.14);pointer-events:none;
+  }
+  .action-btn .icon{font-size:20px;line-height:1;letter-spacing:.04em;}
+  .action-btn .name{font-size:10px;font-weight:700;letter-spacing:.1em;}
+  .action-btn .sub{font-size:6px;letter-spacing:.14em;color:var(--muted);}
+  .action-btn:active{background:rgba(184,255,44,.2);transform:translateY(1px);}
+  .action-btn.fire{border-color:rgba(255,75,53,.55);color:#ffd8cc;background:linear-gradient(160deg,rgba(72,19,13,.95),rgba(12,6,5,.95));}
+  .action-btn.fire .sub{color:rgba(255,150,120,.65);}
+  .action-btn.fire.locked{border-color:var(--red);box-shadow:0 0 24px rgba(255,75,53,.18),inset 0 0 28px rgba(255,75,53,.08);}
+  .action-btn.fire.locked .name{color:#ff7c61;}
+  .action-btn.flare{aspect-ratio:1.55/1;border-color:rgba(255,200,87,.4);color:var(--amber);background:linear-gradient(160deg,rgba(54,40,12,.92),rgba(8,8,4,.95));}
+  .action-btn.flare .sub{color:rgba(255,200,87,.6);}
+  .bottom{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:6px 2px 0;border-top:1px solid var(--line2);min-height:30px;
+  }
+  .telemetry{display:flex;gap:12px;flex-wrap:wrap;align-items:center;}
+  .tele-item{font-size:7px;letter-spacing:.07em;color:var(--muted);}
+  .tele-item b{font-size:10px;color:var(--lime);font-weight:500;margin-left:3px;letter-spacing:.02em;}
+  .tele-item.lock b{color:var(--amber);}
+  .hint{font-size:7px;color:rgba(121,144,122,.7);text-align:right;line-height:1.5;}
+  .hint b{color:var(--lime);font-weight:400;}
+  #rotateOverlay{
+    position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;
+    background:rgba(2,7,5,.94);padding:24px;
+  }
+  #rotateOverlay.show{display:flex;}
+  .rotate-card{
+    max-width:320px;border:1px solid rgba(184,255,44,.4);padding:28px 24px;text-align:center;
+    background:rgba(7,18,11,.95);box-shadow:0 0 40px rgba(0,0,0,.6);
+  }
+  .rotate-ico{
+    width:52px;height:32px;border:2px solid var(--lime);margin:0 auto 18px;border-radius:4px;
+    position:relative;transform:rotate(90deg);transition:transform .5s ease;
+    box-shadow:0 0 14px rgba(184,255,44,.18);
+  }
+  .rotate-ico::after{
+    content:"";position:absolute;left:50%;top:100%;width:8px;height:8px;margin-left:-4px;margin-top:8px;
+    border-right:2px solid var(--lime);border-bottom:2px solid var(--lime);transform:rotate(45deg);
+  }
+  .rotate-card h2{margin:0 0 8px;font-size:18px;letter-spacing:.1em;color:#eaffdd;}
+  .rotate-card p{margin:0 0 18px;font-size:9px;line-height:1.8;color:var(--muted);}
+  #toast{
+    position:fixed;left:50%;bottom:calc(16px + var(--safe-bottom));transform:translateX(-50%);
+    z-index:60;padding:7px 12px;border:1px solid var(--line);background:rgba(3,10,6,.92);
+    color:var(--lime);font-size:8px;letter-spacing:.08em;opacity:0;transition:opacity .2s;
+    pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;
+  }
+  #toast.show{opacity:1;}
+  @media (orientation:landscape) and (max-height:460px){
+    header{min-height:36px;padding-bottom:4px;}
+    .brand h1{font-size:12px;}
+    main{grid-template-columns:140px minmax(160px,1.2fr) 190px;gap:7px;}
+    .panel{padding:7px;}
+    .stick-wrap{width:min(52vh,205px);height:min(52vh,205px);}
+    .left-panel{gap:5px;}
+    .mode-btn,.btn{padding:6px 4px;}
+    .mini-note{font-size:6px;}
+    .action-btn{max-height:92px;}
+    .action-btn .icon{font-size:15px;}
+    .action-btn .name{font-size:9px;}
+    .bottom{min-height:24px;padding-top:3px;}
+  }
+  @media (orientation:portrait){
+    #rotateOverlay.show{display:flex;}
+    main{grid-template-columns:1fr;grid-template-rows:minmax(0,.75fr) minmax(0,1.25fr);gap:7px;}
+    .left-panel{display:grid;grid-template-columns:1fr 1fr;align-content:start;}
+    .left-panel .panel-title,.left-panel .mini-note,.left-panel .mode-switch,.left-panel .toggle-row{grid-column:1 / -1;}
+    .center-panel{order:-1;}
+    .right-panel{justify-content:center;}
+    .action-btn{max-height:74px;}
+    .throttle-col{max-height:100%;}
+    .stick-wrap{width:min(30vh,190px);height:min(30vh,190px);}
+    .bottom{display:none;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="mark"></div>
+      <h1>像素皇牌 · STICK LINK<small>PIXEL ACE // REMOTE CONTROL UNIT</small></h1>
+    </div>
+    <div class="linkbox">
+      <div class="status" id="linkStatus"><span class="dot"></span><span id="linkText">等待电脑端</span></div>
+      <div class="latency" id="latency">-- MS</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel left-panel">
+      <div class="panel-title">INPUT MODE <span>输入模式</span></div>
+      <div class="mode-switch">
+        <button class="mode-btn" id="modeGyro">GYRO</button>
+        <button class="mode-btn active" id="modeStick">STICK</button>
+      </div>
+      <button class="btn wide primary" id="requestGyro">请求陀螺仪权限</button>
+      <button class="btn wide" id="calibrateBtn">校准中立位</button>
+      <div class="setting-row"><span>SENSITIVITY</span><output id="sensOut">1.0x</output></div>
+      <input type="range" id="sensitivity" min="50" max="200" value="100" step="5">
+      <div class="toggle-row">
+        <button class="toggle" id="invertPitch">反转俯仰</button>
+        <button class="toggle" id="invertRoll">反转滚转</button>
+      </div>
+      <div class="mini-note">
+        <b>STICK</b> 拖动圆盘控制俯仰/滚转，松手自动回中。<br>
+        <b>GYRO</b> 倾斜手机控制姿态，需 HTTPS 与权限。
+      </div>
+      <div class="mini-note" id="secureNote"></div>
+    </section>
+
+    <section class="panel center-panel">
+      <div class="panel-title" style="width:100%">FLIGHT CONTROL <span id="modeLabel">VIRTUAL STICK</span></div>
+      <div class="stick-wrap">
+        <div id="stickBase">
+          <div id="stickKnob"></div>
+          <div class="gyro-indicator" id="gyroIndicator"></div>
+          <div id="gyroDot" style="opacity:0"></div>
+        </div>
+      </div>
+      <div class="center-label" id="centerLabel">PITCH +0.0 / ROLL +0.0</div>
+      <div class="center-sub">拉杆抬头 · 松手回中 · 陀螺仪校准时保持自然握姿</div>
+    </section>
+
+    <section class="panel right-panel">
+      <div class="throttle-col">
+        <div class="throttle-label">THR</div>
+        <div id="throttleTrack"><div id="throttleFill"></div><div id="throttleKnob"></div></div>
+        <div class="throttle-value" id="throttleValue">72%</div>
+      </div>
+      <div class="action-col">
+        <button class="action-btn fire" id="fireBtn">
+          <span class="icon">▲</span>
+          <span class="name">发射导弹</span>
+          <span class="sub" id="fireSub">FIRE / FOX-2</span>
+        </button>
+        <button class="action-btn flare" id="flareBtn">
+          <span class="icon">✦</span>
+          <span class="name">热诱弹</span>
+          <span class="sub">FLARE / DECOY</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    <div class="telemetry">
+      <div class="tele-item">SPD<b id="telSpeed">---</b></div>
+      <div class="tele-item">ALT<b id="telAlt">---</b></div>
+      <div class="tele-item lock">LOCK<b id="telLock">SEARCH</b></div>
+      <div class="tele-item">KILL<b id="telKill">0/3</b></div>
+      <div class="tele-item">T+<b id="telTime">00:00</b></div>
+    </div>
+    <div class="hint">同一浏览器同源打开 <b>index.html</b> 与 <b>stick.html</b><br>跨设备请按代码注释替换为 WebSocket</div>
+  </footer>
+</div>
+
+<div id="rotateOverlay">
+  <div class="rotate-card">
+    <div class="rotate-ico"></div>
+    <h2>请横屏使用</h2>
+    <p>横屏可以获得更大的操纵区域与更舒服的双拇指布局。旋转设备后将自动进入驾驶界面。</p>
+    <button class="btn primary" id="rotateContinue">仍然继续</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* =====================================================================
+   像素皇牌：云端猎杀 — 手机 / 平板摇杆控制器
+   本文件不依赖任何外部资源。与 index.html 同源放在同一目录即可。
+
+   ============================ 跨设备通信接口 ============================
+   主通道：BroadcastChannel(CHANNEL_NAME = 'pixel-ace-cloud')
+   兜底通道：localStorage（同源同浏览器；BroadcastChannel 不可用时自动启用）
+     localStorage 键：
+       pixelAce.input      —— 手机 -> 电脑：input / fire / flare / calibrate / hello / ping
+       pixelAce.telemetry  —— 电脑 -> 手机：telemetry / welcome / pong
+   统一消息格式（JSON）：
+     {type:'input', pitch:-1..1, roll:-1..1, yaw:-1..1, throttle:0..1,
+      mode:'gyro'|'stick', seq:number, t:timestamp}
+     {type:'fire', seq, t}
+     {type:'flare', seq, t}
+     {type:'calibrate', seq, t}
+     {type:'hello', mode, t}
+     {type:'ping', t}               电脑回 {type:'pong', t}
+     {type:'telemetry', speed, alt, throttle, lock, lockState, target,
+      kills, time, alive, view, t}
+   如何替换为 WebSocket / WebRTC：
+     1) 新建一个 transport 对象，保持 send(msg) 与 onMessage(msg) 两个接口；
+     2) 在 Transport.send 中把 msg 转为 JSON 发送到信令服务器；
+     3) 在服务端把手机消息转发给电脑页面，把电脑的 telemetry/pong 返回手机；
+     4) 手机端与电脑端都不需要改变消息体或操纵逻辑。
+     WebSocket 信令示例：ws://<PC-IP>:8080/ace  消息类型同上。
+     WebRTC 示例：手机作为 offerer 建立 DataChannel，电脑作为 answerer；
+     DataChannel.onmessage 直接调用 handleIncoming(JSON.parse(...))。
+     BroadcastChannel / localStorage 无法真正跨物理设备，跨设备必须使用
+     上述 WebSocket/WebRTC 传输层；本文件中的 Transport 已按此边界封装。
+   ===================================================================== */
+
+const CHANNEL_NAME = 'pixel-ace-cloud';
+const LS_IN = 'pixelAce.input';
+const LS_OUT = 'pixelAce.telemetry';
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const norm = v => clamp(v, -1, 1);
+const pad2 = n => String(Math.floor(n)).padStart(2, '0');
+const fmtTime = s => pad2(s / 60) + ':' + pad2(Math.max(0, s) % 60);
+
+/* =====================================================================
+   00 // 可靠传输层（BroadcastChannel 优先，localStorage 兜底）
+   ===================================================================== */
+class AceTransport {
+  constructor(onMessage) {
+    this.onMessage = onMessage;
+    this.bc = null;
+    this.lastInId = '';
+    try {
+      if ('BroadcastChannel' in window) {
+        this.bc = new BroadcastChannel(CHANNEL_NAME);
+        this.bc.onmessage = ev => this.deliver(ev.data);
+      }
+    } catch (e) {
+      this.bc = null;
+    }
+    window.addEventListener('storage', ev => {
+      if (!this.bc && ev.key === LS_OUT && ev.newValue) {
+        try { this.deliver(JSON.parse(ev.newValue)); } catch (err) { /* 忽略损坏消息 */ }
+      }
+    });
+    // localStorage 模式需要轮询：storage 事件不会在同一标签页触发
+    this.pollTimer = setInterval(() => {
+      if (this.bc) return;
+      try {
+        const raw = localStorage.getItem(LS_OUT);
+        if (raw) {
+          const msg = JSON.parse(raw);
+          if (msg && msg._id !== this.lastInId) this.deliver(msg);
+        }
+      } catch (e) { /* 存储不可用 */ }
+    }, 90);
+  }
+  deliver(raw) {
+    if (!raw || typeof raw !== 'object') return;
+    if (this.lastInId === raw._id) return;
+    this.lastInId = raw._id || this.lastInId;
+    this.onMessage(raw);
+  }
+  send(msg) {
+    const payload = Object.assign({}, msg, {
+      _id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
+    });
+    if (this.bc) {
+      try { this.bc.postMessage(payload); } catch (e) { /* 通道不可用 */ }
+    } else {
+      try { localStorage.setItem(LS_IN, JSON.stringify(payload)); } catch (e) { /* 存储不可用 */ }
+    }
+  }
+  get mode() {
+    return this.bc ? 'BROADCAST' : 'LOCAL';
+  }
+}
+
+/* =====================================================================
+   01 // 状态
+   ===================================================================== */
+const STATE = {
+  mode: 'stick',
+  gyroReady: false,
+  gyroDenied: false,
+  gyroSeen: false,
+  beta: 0,
+  gamma: 0,
+  zeroBeta: 0,
+  zeroGamma: 0,
+  smoothPitch: 0,
+  smoothRoll: 0,
+  sensitivity: 1.0,
+  invertPitch: false,
+  invertRoll: false,
+  throttle: 0.72,
+  seq: 0,
+  lastRx: 0,
+  lastTelemetry: 0,
+  latency: null,
+  connected: false,
+  lastGyroAt: 0,
+  rotateDismissed: false,
+  orientation: 0
+};
+
+const TELEMETRY = {
+  speed: 0,
+  alt: 0,
+  lock: 0,
+  lockState: 'SEARCH',
+  target: '---',
+  kills: 0,
+  time: 0
+};
+
+const STICK = {
+  active: false,
+  pointerId: null,
+  x: 0,
+  y: 0,
+  targetX: 0,
+  targetY: 0,
+  radius: 1,
+  outX: 0,
+  outY: 0
+};
+
+const dom = {
+  linkStatus: document.getElementById('linkStatus'),
+  linkText: document.getElementById('linkText'),
+  latency: document.getElementById('latency'),
+  modeGyro: document.getElementById('modeGyro'),
+  modeStick: document.getElementById('modeStick'),
+  modeLabel: document.getElementById('modeLabel'),
+  centerLabel: document.getElementById('centerLabel'),
+  requestGyro: document.getElementById('requestGyro'),
+  calibrateBtn: document.getElementById('calibrateBtn'),
+  sensOut: document.getElementById('sensOut'),
+  sensitivity: document.getElementById('sensitivity'),
+  invertPitch: document.getElementById('invertPitch'),
+  invertRoll: document.getElementById('invertRoll'),
+  stickBase: document.getElementById('stickBase'),
+  stickKnob: document.getElementById('stickKnob'),
+  gyroIndicator: document.getElementById('gyroIndicator'),
+  gyroDot: document.getElementById('gyroDot'),
+  throttleTrack: document.getElementById('throttleTrack'),
+  throttleFill: document.getElementById('throttleFill'),
+  throttleKnob: document.getElementById('throttleKnob'),
+  throttleValue: document.getElementById('throttleValue'),
+  fireBtn: document.getElementById('fireBtn'),
+  flareBtn: document.getElementById('flareBtn'),
+  fireSub: document.getElementById('fireSub'),
+  telSpeed: document.getElementById('telSpeed'),
+  telAlt: document.getElementById('telAlt'),
+  telLock: document.getElementById('telLock'),
+  telKill: document.getElementById('telKill'),
+  telTime: document.getElementById('telTime'),
+  secureNote: document.getElementById('secureNote'),
+  toast: document.getElementById('toast'),
+  rotateOverlay: document.getElementById('rotateOverlay'),
+  rotateContinue: document.getElementById('rotateContinue')
+};
+
+/* =====================================================================
+   02 // 通信与遥测
+   ===================================================================== */
+const transport = new AceTransport(handleIncoming);
+
+function send(msg) {
+  transport.send(msg);
+}
+
+function sendInput(force = false) {
+  if (!force && document.hidden) return;
+  let pitch = 0;
+  let roll = 0;
+  if (STATE.mode === 'gyro' && STATE.gyroReady) {
+    pitch = STATE.smoothPitch;
+    roll = STATE.smoothRoll;
+  } else {
+    pitch = STICK.outY;
+    roll = STICK.outX;
+  }
+  send({
+    type: 'input',
+    pitch: Number(pitch.toFixed(4)),
+    roll: Number(roll.toFixed(4)),
+    yaw: 0,
+    throttle: Number(STATE.throttle.toFixed(4)),
+    mode: STATE.mode,
+    seq: ++STATE.seq,
+    t: Date.now()
+  });
+}
+
+function handleIncoming(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  STATE.lastRx = performance.now();
+  if (msg.type === 'telemetry') {
+    STATE.lastTelemetry = performance.now();
+    TELEMETRY.speed = Number(msg.speed) || 0;
+    TELEMETRY.alt = Number(msg.alt) || 0;
+    TELEMETRY.lock = Number(msg.lock) || 0;
+    TELEMETRY.lockState = msg.lockState || 'SEARCH';
+    TELEMETRY.target = msg.target || '---';
+    TELEMETRY.kills = Number(msg.kills) || 0;
+    TELEMETRY.time = Number(msg.time) || 0;
+    updateTelemetryUI();
+    if (!STATE.connected) {
+      STATE.connected = true;
+    }
+  } else if (msg.type === 'welcome') {
+    STATE.connected = true;
+    STATE.lastRx = performance.now();
+    toast('已连接电脑端 // LINK ESTABLISHED');
+  } else if (msg.type === 'pong') {
+    const t = Number(msg.t) || 0;
+    if (t > 0) {
+      STATE.latency = Math.max(0, Math.round(performance.now() - t));
+      updateLinkUI();
+    }
+  }
+}
+
+function updateTelemetryUI() {
+  dom.telSpeed.textContent = TELEMETRY.speed > 0 ? String(TELEMETRY.speed) : '---';
+  dom.telAlt.textContent = TELEMETRY.alt > 0 ? String(TELEMETRY.alt) : '---';
+  dom.telLock.textContent = TELEMETRY.lockState + (TELEMETRY.lock > 0 ? ' ' + TELEMETRY.lock + '%' : '');
+  dom.telKill.textContent = TELEMETRY.kills + '/3';
+  dom.telTime.textContent = fmtTime(TELEMETRY.time);
+  const locked = TELEMETRY.lockState === 'LOCK';
+  dom.fireBtn.classList.toggle('locked', locked);
+  dom.fireSub.textContent = locked ? 'LOCK // 可发射' : 'FIRE / FOX-2';
+  const color = TELEMETRY.lockState === 'LOCK' ? 'var(--red)' : (TELEMETRY.lockState === 'TRACK' ? 'var(--amber)' : 'var(--muted)');
+  dom.telLock.style.color = color;
+}
+
+function updateLinkUI() {
+  const fresh = STATE.connected && (performance.now() - STATE.lastRx < 3600);
+  dom.linkStatus.classList.toggle('online', fresh);
+  dom.linkText.textContent = fresh ? ('LINK ' + transport.mode) : '等待电脑端';
+  dom.latency.textContent = STATE.latency === null ? '-- MS' : (STATE.latency + ' MS');
+  dom.latency.style.color = STATE.latency !== null && STATE.latency < 80 ? 'var(--lime)' : 'var(--cyan)';
+}
+
+let toastTimer = 0;
+function toast(text, duration = 1700) {
+  dom.toast.textContent = text;
+  dom.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => dom.toast.classList.remove('show'), duration);
+}
+
+/* =====================================================================
+   03 // 模式切换 / 虚拟摇杆
+   ===================================================================== */
+function setMode(mode) {
+  if (mode === 'gyro' && !STATE.gyroReady) {
+    requestGyro();
+    return;
+  }
+  STATE.mode = mode;
+  dom.modeGyro.classList.toggle('active', mode === 'gyro');
+  dom.modeStick.classList.toggle('active', mode === 'stick');
+  dom.modeLabel.textContent = mode === 'gyro' ? 'GYROSCOPE CONTROL' : 'VIRTUAL STICK';
+  dom.gyroIndicator.classList.toggle('on', mode === 'gyro' && STATE.gyroReady);
+  dom.gyroDot.style.opacity = mode === 'gyro' && STATE.gyroReady ? '1' : '0';
+  dom.centerLabel.textContent = mode === 'gyro' ? 'GYRO  LINKED' : 'PITCH +0.0 / ROLL +0.0';
+  if (mode === 'stick') {
+    STICK.targetX = 0;
+    STICK.targetY = 0;
+    STATE.smoothPitch = 0;
+    STATE.smoothRoll = 0;
+  } else {
+    STICK.targetX = 0;
+    STICK.targetY = 0;
+  }
+  sendInput(true);
+  toast(mode === 'gyro' ? '陀螺仪模式' : '虚拟摇杆模式');
+}
+
+function setupStick() {
+  const base = dom.stickBase;
+  const knob = dom.stickKnob;
+  const updateRadius = () => {
+    const r = base.getBoundingClientRect();
+    STICK.radius = Math.max(24, Math.min(r.width, r.height) * 0.36);
+  };
+  updateRadius();
+  window.addEventListener('resize', updateRadius);
+
+  const setFromPointer = ev => {
+    const r = base.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    let dx = ev.clientX - cx;
+    let dy = ev.clientY - cy;
+    const len = Math.hypot(dx, dy);
+    if (len > STICK.radius) {
+      dx = dx / len * STICK.radius;
+      dy = dy / len * STICK.radius;
+    }
+    STICK.targetX = dx;
+    STICK.targetY = dy;
+  };
+
+  base.addEventListener('pointerdown', ev => {
+    if (STATE.mode !== 'stick') return;
+    ev.preventDefault();
+    STICK.active = true;
+    STICK.pointerId = ev.pointerId;
+    try { base.setPointerCapture(ev.pointerId); } catch (e) { /* 某些移动浏览器不允许隐式捕获 */ }
+    setFromPointer(ev);
+  });
+  // 不依赖 pointer capture：在 window 上继续跟踪，避免部分浏览器/WebView 刚捕获又丢失的问题
+  window.addEventListener('pointermove', ev => {
+    if (!STICK.active || ev.pointerId !== STICK.pointerId) return;
+    ev.preventDefault();
+    setFromPointer(ev);
+  }, { passive: false });
+  const release = ev => {
+    if (!STICK.active || ev.pointerId !== STICK.pointerId) return;
+    STICK.active = false;
+    STICK.pointerId = null;
+    STICK.targetX = 0;
+    STICK.targetY = 0;
+  };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+  window.addEventListener('blur', () => {
+    if (!STICK.active) return;
+    STICK.active = false;
+    STICK.pointerId = null;
+    STICK.targetX = 0;
+    STICK.targetY = 0;
+  });
+
+  dom.modeStick.addEventListener('click', () => setMode('stick'));
+  dom.modeGyro.addEventListener('click', () => setMode('gyro'));
+}
+
+function animateStick() {
+  const ease = STICK.active ? 0.34 : 0.18;
+  STICK.x = lerp(STICK.x, STICK.targetX, ease);
+  STICK.y = lerp(STICK.y, STICK.targetY, ease);
+  const dead = 4;
+  const rx = Math.abs(STICK.x) < dead ? 0 : STICK.x;
+  const ry = Math.abs(STICK.y) < dead ? 0 : STICK.y;
+  STICK.outX = norm(rx / STICK.radius);
+  STICK.outY = norm(-ry / STICK.radius);
+  const visibleX = STICK.x;
+  const visibleY = STICK.y;
+  dom.stickKnob.style.transform = `translate(calc(-50% + ${visibleX}px), calc(-50% + ${visibleY}px))`;
+  if (STATE.mode === 'stick') {
+    dom.centerLabel.textContent = 'PITCH ' + (STICK.outY >= 0 ? '+' : '') + STICK.outY.toFixed(1) +
+      ' / ROLL ' + (STICK.outX >= 0 ? '+' : '') + STICK.outX.toFixed(1);
+  }
+  requestAnimationFrame(animateStick);
+}
+
+/* =====================================================================
+   04 // 陀螺仪（iOS DeviceOrientationEvent.requestPermission 兼容）
+   ===================================================================== */
+function isSecureForGyro() {
+  return window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+}
+
+function getScreenAngle() {
+  if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+  if (typeof window.orientation === 'number') return window.orientation;
+  return 0;
+}
+
+function gyroRawAxes(beta, gamma) {
+  const angle = ((getScreenAngle() % 360) + 360) % 360;
+  let pitch;
+  let roll;
+  if (angle === 90) {
+    pitch = gamma;
+    roll = -beta;
+  } else if (angle === 270) {
+    pitch = -gamma;
+    roll = beta;
+  } else if (angle === 180) {
+    pitch = -beta;
+    roll = -gamma;
+  } else {
+    pitch = beta;
+    roll = gamma;
+  }
+  return { pitch, roll };
+}
+
+function onDeviceOrientation(ev) {
+  if (ev.beta === null && ev.gamma === null) return;
+  STATE.beta = ev.beta || 0;
+  STATE.gamma = ev.gamma || 0;
+  STATE.gyroSeen = true;
+  STATE.lastGyroAt = performance.now();
+  const axes = gyroRawAxes(STATE.beta, STATE.gamma);
+  let dp = (axes.pitch - STATE.zeroBeta) / 38 * STATE.sensitivity;
+  let dr = (axes.roll - STATE.zeroGamma) / 38 * STATE.sensitivity;
+  if (STATE.invertPitch) dp = -dp;
+  if (STATE.invertRoll) dr = -dr;
+  // 死区
+  if (Math.abs(dp) < 0.055) dp = 0;
+  if (Math.abs(dr) < 0.055) dr = 0;
+  dp = norm(dp);
+  dr = norm(dr);
+  // 一阶低通平滑
+  const alpha = 0.17;
+  STATE.smoothPitch = STATE.smoothPitch * (1 - alpha) + dp * alpha;
+  STATE.smoothRoll = STATE.smoothRoll * (1 - alpha) + dr * alpha;
+  if (STATE.mode === 'gyro') {
+    dom.gyroDot.style.left = (50 + STATE.smoothRoll * 34) + '%';
+    dom.gyroDot.style.top = (50 - STATE.smoothPitch * 34) + '%';
+    dom.gyroIndicator.classList.add('on');
+    dom.centerLabel.textContent = 'PITCH ' + (STATE.smoothPitch >= 0 ? '+' : '') + STATE.smoothPitch.toFixed(2) +
+      ' / ROLL ' + (STATE.smoothRoll >= 0 ? '+' : '') + STATE.smoothRoll.toFixed(2);
+  }
+}
+
+async function requestGyro() {
+  if (!isSecureForGyro()) {
+    STATE.gyroDenied = true;
+    setMode('stick');
+    toast('陀螺仪需要 HTTPS / localhost，已切换虚拟摇杆');
+    return;
+  }
+  if (!window.DeviceOrientationEvent) {
+    STATE.gyroDenied = true;
+    setMode('stick');
+    toast('设备不支持陀螺仪，已切换虚拟摇杆');
+    return;
+  }
+  try {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const result = await DeviceOrientationEvent.requestPermission();
+      if (result !== 'granted') throw new Error('permission denied');
+    }
+    STATE.gyroReady = true;
+    STATE.gyroDenied = false;
+    STATE.gyroSeen = false;
+    window.addEventListener('deviceorientation', onDeviceOrientation, true);
+    calibrateNeutral(true);
+    setMode('gyro');
+    dom.requestGyro.textContent = '陀螺仪已启用';
+    dom.requestGyro.classList.remove('primary');
+    dom.requestGyro.classList.add('ghost');
+    toast('陀螺仪已启用，请自然握持并校准');
+    // 两秒内没有数据则自动降级
+    setTimeout(() => {
+      if (!STATE.gyroSeen && STATE.mode === 'gyro') {
+        STATE.gyroReady = false;
+        setMode('stick');
+        toast('未收到陀螺仪数据，已切换虚拟摇杆');
+      }
+    }, 2200);
+  } catch (err) {
+    STATE.gyroDenied = true;
+    STATE.gyroReady = false;
+    setMode('stick');
+    dom.requestGyro.textContent = '陀螺仪权限被拒绝';
+    toast('无法获取陀螺仪权限，使用虚拟摇杆');
+  }
+}
+
+function calibrateNeutral(silent = false) {
+  const axes = gyroRawAxes(STATE.beta || 0, STATE.gamma || 0);
+  STATE.zeroBeta = axes.pitch;
+  STATE.zeroGamma = axes.roll;
+  STATE.smoothPitch = 0;
+  STATE.smoothRoll = 0;
+  STICK.targetX = 0;
+  STICK.targetY = 0;
+  STATE.sensitivity = Number(dom.sensitivity.value) / 100;
+  send({ type: 'calibrate', seq: ++STATE.seq, t: Date.now() });
+  if (!silent) toast('中立位已校准 // NEUTRAL SET');
+}
+
+/* =====================================================================
+   05 // 油门 / 动作按钮
+   ===================================================================== */
+function setupThrottle() {
+  let dragging = false;
+  const update = ev => {
+    const r = dom.throttleTrack.getBoundingClientRect();
+    const y = clamp(ev.clientY - r.top, 0, r.height);
+    STATE.throttle = clamp(1 - y / r.height, 0, 1);
+    renderThrottle();
+  };
+  dom.throttleTrack.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    dragging = true;
+    dom.throttleTrack.setPointerCapture(ev.pointerId);
+    update(ev);
+  });
+  dom.throttleTrack.addEventListener('pointermove', ev => {
+    if (!dragging) return;
+    ev.preventDefault();
+    update(ev);
+  });
+  const stop = () => { dragging = false; };
+  dom.throttleTrack.addEventListener('pointerup', stop);
+  dom.throttleTrack.addEventListener('pointercancel', stop);
+  dom.throttleTrack.addEventListener('lostpointercapture', stop);
+  renderThrottle();
+}
+
+function renderThrottle() {
+  const pct = Math.round(STATE.throttle * 100);
+  dom.throttleFill.style.height = pct + '%';
+  dom.throttleKnob.style.bottom = pct + '%';
+  dom.throttleValue.textContent = pct + '%';
+  dom.throttleValue.style.color = STATE.throttle > 0.91 ? 'var(--amber)' : 'var(--lime)';
+}
+
+function setupActions() {
+  const press = (btn, msg) => {
+    btn.addEventListener('pointerdown', ev => {
+      ev.preventDefault();
+      btn.classList.add('active');
+      send(msg());
+      if (navigator.vibrate) navigator.vibrate(18);
+      setTimeout(() => btn.classList.remove('active'), 140);
+    });
+  };
+  press(dom.fireBtn, () => ({ type: 'fire', seq: ++STATE.seq, t: Date.now() }));
+  press(dom.flareBtn, () => ({ type: 'flare', seq: ++STATE.seq, t: Date.now() }));
+  dom.fireBtn.addEventListener('contextmenu', e => e.preventDefault());
+  dom.flareBtn.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+/* =====================================================================
+   06 // 设置 / 横屏提示 / 主循环
+   ===================================================================== */
+function setupSettings() {
+  dom.requestGyro.addEventListener('click', () => requestGyro());
+  dom.calibrateBtn.addEventListener('click', () => calibrateNeutral(false));
+  dom.sensitivity.addEventListener('input', () => {
+    STATE.sensitivity = Number(dom.sensitivity.value) / 100;
+    dom.sensOut.textContent = STATE.sensitivity.toFixed(1) + 'x';
+  });
+  dom.invertPitch.addEventListener('click', () => {
+    STATE.invertPitch = !STATE.invertPitch;
+    dom.invertPitch.classList.toggle('active', STATE.invertPitch);
+    toast('俯仰反转 ' + (STATE.invertPitch ? 'ON' : 'OFF'));
+  });
+  dom.invertRoll.addEventListener('click', () => {
+    STATE.invertRoll = !STATE.invertRoll;
+    dom.invertRoll.classList.toggle('active', STATE.invertRoll);
+    toast('滚转反转 ' + (STATE.invertRoll ? 'ON' : 'OFF'));
+  });
+  dom.rotateContinue.addEventListener('click', () => {
+    STATE.rotateDismissed = true;
+    updateRotateOverlay();
+  });
+}
+
+function updateRotateOverlay() {
+  const portrait = window.innerHeight > window.innerWidth;
+  dom.rotateOverlay.classList.toggle('show', portrait && !STATE.rotateDismissed);
+}
+
+function updateSecureNote() {
+  if (isSecureForGyro()) {
+    dom.secureNote.innerHTML = '<b>HTTPS OK</b> · 可请求陀螺仪权限';
+  } else {
+    dom.secureNote.innerHTML = '<b>NON-HTTPS</b> · 陀螺仪不可用，自动使用虚拟摇杆';
+  }
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+}
+
+function boot() {
+  if (!isSecureForGyro() && STATE.mode === 'stick') {
+    // 非 HTTPS 自动使用虚拟摇杆
+    STATE.gyroDenied = true;
+  }
+  setupStick();
+  setupThrottle();
+  setupActions();
+  setupSettings();
+  updateSecureNote();
+  updateRotateOverlay();
+  updateLinkUI();
+  setMode('stick');
+  animateStick();
+  requestAnimationFrame(frame);
+  window.addEventListener('resize', updateRotateOverlay);
+  window.addEventListener('orientationchange', () => setTimeout(updateRotateOverlay, 200));
+
+  // 输入发送 30Hz：即使没有变化也发心跳，保证电脑端连接状态
+  setInterval(() => {
+    if (STATE.mode === 'gyro' && STATE.gyroReady && performance.now() - STATE.lastGyroAt > 2400) {
+      STATE.gyroReady = false;
+      setMode('stick');
+      toast('陀螺仪数据中断，已切换虚拟摇杆');
+    }
+    sendInput();
+  }, 33);
+
+  // 握手 / 延迟测试
+  setInterval(() => {
+    send({ type: 'hello', mode: STATE.mode, t: Date.now() });
+    send({ type: 'ping', t: performance.now() });
+  }, 1800);
+  setTimeout(() => {
+    send({ type: 'hello', mode: STATE.mode, t: Date.now() });
+    send({ type: 'ping', t: performance.now() });
+  }, 300);
+
+  setInterval(() => {
+    if (STATE.connected && performance.now() - STATE.lastRx > 3800) {
+      STATE.connected = false;
+    }
+    updateLinkUI();
+  }, 500);
+
+  // 防止 iOS 双击缩放 / 手势缩放 / 页面回弹
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('dblclick', e => e.preventDefault());
+  document.addEventListener('touchmove', e => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('contextmenu', e => {
+    if (e.target.closest('button') || e.target.closest('#throttleTrack') || e.target.closest('#stickBase')) {
+      e.preventDefault();
+    }
+  });
+}
+
+boot();
+</script>
+</body>
+</html>
