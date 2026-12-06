@@ -484,13 +484,29 @@ const fmtNum = (v, digits = 0) => {
   if (!isFinite(v)) return '---';
   return v.toFixed(digits);
 };
+const finiteNum = (v, fallback = 0) => (typeof v === 'number' && Number.isFinite(v)) ? v : fallback;
+const safeNormalize = (v, fallback) => {
+  const len = v.length();
+  if (!Number.isFinite(len) || len < 1e-8) {
+    return fallback ? fallback.clone() : new THREE.Vector3(0, 0, -1);
+  }
+  return v.multiplyScalar(1 / len);
+};
 const angleToTarget = (fromPos, forward, targetPos) => {
-  const d = targetPos.clone().sub(fromPos).normalize();
-  return Math.acos(clamp(d.dot(forward), -1, 1));
+  const d = targetPos.clone().sub(fromPos);
+  const len = d.length();
+  if (!Number.isFinite(len) || len < 1e-6) return Math.PI;
+  d.multiplyScalar(1 / len);
+  const dot = d.dot(forward);
+  if (!Number.isFinite(dot)) return Math.PI;
+  return Math.acos(clamp(dot, -1, 1));
 };
 const turnVectorTowards = (current, target, maxAngle) => {
+  if (!current || !target) return current ? current.clone() : new THREE.Vector3(0, 0, -1);
+  if (current.lengthSq() < 1e-10 || target.lengthSq() < 1e-10) return current.clone();
+  if (!Number.isFinite(maxAngle) || maxAngle <= 0) return current.clone();
   const a = current.angleTo(target);
-  if (a < 1e-6) return current.clone();
+  if (!Number.isFinite(a) || a < 1e-6) return current.clone();
   const t = Math.min(1, maxAngle / a);
   const axis = new THREE.Vector3().crossVectors(current, target);
   if (axis.lengthSq() < 1e-8) {
@@ -888,6 +904,7 @@ class AudioSystem {
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(this.master);
+    o.onended = () => { try { o.disconnect(); g.disconnect(); } catch (e) { /* 已断开 */ } };
     o.start(t); o.stop(t + dur + 0.02);
   }
 
@@ -904,6 +921,7 @@ class AudioSystem {
     g.gain.setValueAtTime(Math.max(0.0002, gain), t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f); f.connect(g); g.connect(this.master);
+    src.onended = () => { try { src.disconnect(); f.disconnect(); g.disconnect(); } catch (e) { /* 已断开 */ } };
     src.start(t); src.stop(t + dur + 0.05);
     return { src, filter: f, gain: g };
   }
@@ -921,6 +939,7 @@ class AudioSystem {
     g.gain.exponentialRampToValueAtTime(0.09, t + 0.035);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
     o.connect(g); g.connect(this.master);
+    o.onended = () => { try { o.disconnect(); g.disconnect(); } catch (e) { /* 已断开 */ } };
     o.start(t); o.stop(t + 1.2);
     this.noiseBurst(1.0, 0.16, 'lowpass', 1400, 0.8);
   }
@@ -939,6 +958,7 @@ class AudioSystem {
     g.gain.exponentialRampToValueAtTime(0.24 * volume, t + 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
     o.connect(g); g.connect(this.master);
+    o.onended = () => { try { o.disconnect(); g.disconnect(); } catch (e) { /* 已断开 */ } };
     o.start(t); o.stop(t + 1.55);
   }
 
@@ -2446,7 +2466,7 @@ function setupPlayer(spec) {
     alive: true,
     hp: 100,
     missiles: spec.missiles,
-    flares: spec.flares,
+    flares: spec.flares + 12,
     fireCooldown: 0,
     flareCooldown: 0,
     lock: 0,
@@ -2505,6 +2525,7 @@ function updatePlayer(dt) {
   const push = Math.min(0, ctl.pitch);
   let gTarget = 1 + pull * (gCap - 1) + push * 2.4;
   p.gLoad = damp(p.gLoad, gTarget, p.stall ? 2.2 : 6.3, dt);
+  if (!Number.isFinite(p.gLoad)) p.gLoad = 1;
 
   // AOA：由过载与动压推导；高速时 AOA 小，低速猛拉时指令 AOA 会突破失速阈值。
   const gAoa = clamp((p.gLoad - 1) * G0 / Math.pow(Math.max(55, p.speed), 2) * 10350, -9, 74);
@@ -2513,6 +2534,7 @@ function updatePlayer(dt) {
     : 0;
   const aoaTarget = clamp(Math.max(gAoa, commandAoa), -9, 74);
   p.aoa = damp(p.aoa, aoaTarget, p.stall ? 4.2 : 7.5, dt);
+  if (!Number.isFinite(p.aoa)) p.aoa = 0;
 
   const stallAoa = p.spec.stallAoa + (p.spec.tvc > 0.5 ? lowSpeed * 4.5 : 0) + (p.spec.canard ? lowSpeed * 2.2 : 0);
   const enterStall = (p.aoa > stallAoa) || (p.speed < 76) || (p.aoa > 8 && p.speed < 112);
@@ -2546,6 +2568,9 @@ function updatePlayer(dt) {
   }
   p.roll = normAngle(p.roll);
   p.yaw = normAngle(p.yaw);
+  if (!Number.isFinite(p.pitch)) p.pitch = 0;
+  if (!Number.isFinite(p.roll)) p.roll = 0;
+  if (!Number.isFinite(p.yaw)) p.yaw = 0;
 
   p.quat.setFromEuler(new THREE.Euler(p.pitch, p.yaw, p.roll, 'YXZ'));
 
@@ -2565,8 +2590,17 @@ function updatePlayer(dt) {
   const gravityAlong = -G0 * forward.y;
   p.speed += (thrust - drag + gravityAlong) * dt;
   p.speed = clamp(p.speed, 42, p.spec.maxSpeed * 1.28);
+  if (!Number.isFinite(p.speed)) p.speed = 200;
 
   p.pos.addScaledVector(forward, p.speed * dt);
+  if (!Number.isFinite(p.pos.x + p.pos.y + p.pos.z)) {
+    p.pos.set(0, 1450, 0);
+    p.speed = 180;
+    p.pitch = 0;
+    p.roll = 0;
+    p.yaw = 0;
+    p.quat.identity();
+  }
 
   // 高度软限制 / 海面撞击
   if (p.pos.y > p.spec.ceiling * 1000 + 1600) {
@@ -2646,7 +2680,7 @@ function updateWeapons(dt, forward, right, up) {
     if (dist < 1) continue;
     const off = angleToTarget(p.pos, forward, e.pos);
     const clutter = computeClutter(p, e);
-    const detection = 15500 * (1 - e.spec.stealth * 0.62) * (1 - clutter * 0.36) * (p.spec.gen >= 5 ? 1.12 : 1.0);
+    const detection = 15500 * (1 - e.spec.stealth * 0.62) * (1 - clutter * 0.22) * (p.spec.gen >= 5 ? 1.12 : 1.0);
     const cone = p.spec.offBoresight * DEG;
     if (dist <= detection && off <= cone) {
       candidates.push({ e, dist, off, clutter, score: dist + off * 9000 });
@@ -2665,7 +2699,7 @@ function updateWeapons(dt, forward, right, up) {
     p.target = chosen.e;
     p.targetDist = chosen.dist;
     p.clutter = chosen.clutter;
-    const stealthDelay = p.spec.lockDelay + chosen.e.spec.stealth * 2.5 + chosen.clutter * 3.8;
+    const stealthDelay = p.spec.lockDelay + chosen.e.spec.stealth * 2.5 + chosen.clutter * 2.4;
     const offPenalty = 1 + (chosen.off / Math.max(0.01, p.spec.offBoresight * DEG)) * 0.6;
     p.lock = clamp(p.lock + dt / Math.max(0.45, stealthDelay * offPenalty), 0, 1);
     const relV = new THREE.Vector3().copy(eVelocityM(p.target)).sub(eVelocityM(p));
@@ -2688,14 +2722,14 @@ function updateWeapons(dt, forward, right, up) {
   GAME.targetClosing = p.targetClosing;
   GAME.targetClutter = p.clutter;
 
-  // 来袭导弹告警
+  // 来袭导弹告警：只统计仍在追踪玩家的导弹，被诱偏后立即解除告警
   let nearest = null;
   let nearestDist = Infinity;
   for (const m of GAME.missiles) {
-    if (!m.alive || m.team !== 'red') continue;
-    if (m.target !== p && !m.decoyFlare) continue;
+    if (!m.alive || m.team !== 'red' || m.decoyFlare) continue;
+    if (m.target !== p) continue;
     const d = m.pos.distanceTo(p.pos);
-    if (d < nearestDist) { nearest = m; nearestDist = d; }
+    if (Number.isFinite(d) && d < nearestDist) { nearest = m; nearestDist = d; }
   }
   p.missileAlert = !!nearest && nearestDist < 9000;
   p.incoming = nearest;
@@ -2704,10 +2738,15 @@ function updateWeapons(dt, forward, right, up) {
 
 function eVelocityM(entity) {
   if (!entity) return new THREE.Vector3();
-  if (entity === GAME.player) {
-    return new THREE.Vector3(0, 0, -1).applyQuaternion(entity.quat).multiplyScalar(entity.speed);
+  const speed = (Number.isFinite(entity.speed) && entity.speed > 0) ? entity.speed : 240;
+  if (entity.quat && entity.quat.isQuaternion) {
+    return new THREE.Vector3(0, 0, -1).applyQuaternion(entity.quat).multiplyScalar(speed);
   }
-  return new THREE.Vector3(0, 0, -1).applyQuaternion(entity.group.quaternion).multiplyScalar(entity.speed || 240);
+  if (entity.group && entity.group.quaternion) {
+    return new THREE.Vector3(0, 0, -1).applyQuaternion(entity.group.quaternion).multiplyScalar(speed);
+  }
+  if (entity.vel && entity.vel.isVector3) return entity.vel.clone();
+  return new THREE.Vector3(0, 0, -speed);
 }
 
 function tryFirePlayer() {
@@ -2783,18 +2822,22 @@ function spawnMissile(owner, target, team, forward, right, up) {
     group,
     pos: group.position,
     vel,
-    speed: vel.length(),
+    speed: finiteNum(vel.length(), 240),
     team,
     target,
     owner,
     decoyFlare: null,
-    motor: team === 'blue' ? 4.1 : 3.7,
-    maxG: team === 'blue' ? 38 : 32,
-    seekerFov: (team === 'blue' ? 58 : 52) * DEG,
+    decoyLost: false,
+    decoyLostTime: 0,
+    orphanTime: 0,
+    motor: team === 'blue' ? 4.1 : 3.0,
+    maxG: team === 'blue' ? 38 : 26,
+    seekerFov: (team === 'blue' ? 58 : 46) * DEG,
+    accel: team === 'blue' ? 230 : 195,
     life: 0,
     alive: true,
     trailTimer: 0,
-    maxSpeed: team === 'blue' ? 980 : 880,
+    maxSpeed: team === 'blue' ? 980 : 820,
     exhaust,
     smokeTimer: 0
   };
@@ -2816,34 +2859,93 @@ function updateMissiles(dt) {
   const p = GAME.player;
   for (let i = GAME.missiles.length - 1; i >= 0; i--) {
     const m = GAME.missiles[i];
-    if (!m.alive) {
-      scene.remove(m.group);
+    if (!m || !m.alive) {
+      if (m && m.group) {
+        scene.remove(m.group);
+        disposeObject3D(m.group);
+      }
       GAME.missiles.splice(i, 1);
       continue;
     }
     m.life += dt;
-    const target = m.decoyFlare && m.decoyFlare.alive ? m.decoyFlare : m.target;
-    let dir = m.vel.clone().normalize();
+    if (!Number.isFinite(m.speed) || m.speed < 1) m.speed = 160;
+    if (!Number.isFinite(m.motor)) m.motor = 0;
+    if (!Number.isFinite(m.trailTimer)) m.trailTimer = 0;
+    if (!Number.isFinite(m.pos.x + m.pos.y + m.pos.z)) {
+      m.alive = false;
+      scene.remove(m.group);
+      disposeObject3D(m.group);
+      GAME.missiles.splice(i, 1);
+      continue;
+    }
 
-    if (target && (target.alive || target === m.target)) {
+    // 目标状态机：诱饵有效时只跟踪诱饵；诱饵耗尽后失去锁定，不再回抓原目标
+    let target = null;
+    if (m.decoyFlare) {
+      if (m.decoyFlare.alive) {
+        target = m.decoyFlare;
+      } else if (!m.decoyLost) {
+        m.decoyLost = true;
+        m.decoyLostTime = 0;
+        m.speed *= 0.88;
+      }
+    } else if (m.target && m.target.alive) {
+      target = m.target;
+      m.orphanTime = 0;
+    }
+    if (m.decoyLost) {
+      m.decoyLostTime = finiteNum(m.decoyLostTime, 0) + dt;
+      if (m.decoyLostTime > 2.0) {
+        m.alive = false;
+        scene.remove(m.group);
+        disposeObject3D(m.group);
+        GAME.effects.explosion(m.pos.clone(), 0.5, false);
+        GAME.missiles.splice(i, 1);
+        continue;
+      }
+    } else if (!m.decoyFlare && (!m.target || !m.target.alive)) {
+      m.orphanTime = finiteNum(m.orphanTime, 0) + dt;
+      if (m.orphanTime > 1.6) {
+        m.alive = false;
+        scene.remove(m.group);
+        disposeObject3D(m.group);
+        GAME.effects.explosion(m.pos.clone(), 0.45, false);
+        GAME.missiles.splice(i, 1);
+        continue;
+      }
+    }
+
+    let dir = m.vel.clone();
+    if (!Number.isFinite(dir.lengthSq()) || dir.lengthSq() < 1e-8) dir.set(0, 0, -1);
+    else dir.normalize();
+
+    if (target && !m.decoyLost) {
       const targetPos = target.pos.clone();
-      const targetVel = target === m.target ? eVelocityM(target) : (target.vel || new THREE.Vector3());
+      const targetVel = (target === m.target && target !== m.decoyFlare)
+        ? eVelocityM(target)
+        : (target.vel || new THREE.Vector3());
       const to = targetPos.clone().sub(m.pos);
       const dist = to.length();
-      const desired = targetPos.clone().addScaledVector(targetVel, clamp(dist / Math.max(220, m.speed), 0, 1.2)).sub(m.pos).normalize();
-      const off = dir.angleTo(desired);
-      if (off < m.seekerFov || dist < 420) {
-        const maxTurn = (m.motor > 0 ? m.maxG : m.maxG * 0.55) * G0 / Math.max(120, m.speed) * dt;
-        dir = turnVectorTowards(dir, desired, maxTurn);
+      if (Number.isFinite(dist)) {
+        let desired = targetPos.clone()
+          .addScaledVector(targetVel, clamp(dist / Math.max(220, m.speed), 0, 1.0))
+          .sub(m.pos);
+        desired = safeNormalize(desired, dir);
+        const off = dir.angleTo(desired);
+        if (Number.isFinite(off) && (off < m.seekerFov || dist < 420)) {
+          const maxTurn = (m.motor > 0 ? m.maxG : m.maxG * 0.55) * G0 / Math.max(120, m.speed) * dt;
+          dir = turnVectorTowards(dir, desired, maxTurn);
+        }
       }
     }
 
     if (m.motor > 0) {
       m.motor -= dt;
-      m.speed = Math.min(m.maxSpeed, m.speed + 230 * dt);
+      m.speed = Math.min(m.maxSpeed, m.speed + finiteNum(m.accel, 230) * dt);
     } else {
       m.speed = Math.max(82, m.speed - (22 + m.speed * 0.012) * dt);
     }
+    if (!Number.isFinite(m.speed)) m.speed = 160;
     m.vel.copy(dir).multiplyScalar(m.speed);
     m.pos.addScaledVector(m.vel, dt);
     m.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
@@ -2872,20 +2974,24 @@ function updateMissiles(dt) {
     // 命中判定
     if (target) {
       const dist = m.pos.distanceTo(target.pos);
-      const hitRadius = target === m.target ? 46 : 26;
-      if (dist < hitRadius) {
+      const hitFlare = target !== m.target;
+      const hitRadius = hitFlare ? 30 : 46;
+      if (Number.isFinite(dist) && dist < hitRadius) {
         const hitTarget = target;
+        if (hitFlare) consumeFlare(hitTarget);
         m.alive = false;
         scene.remove(m.group);
-        GAME.effects.explosion(m.pos.clone(), target === m.target ? 1.0 : 0.55, target === m.target);
-        if (hitTarget === m.target) {
+        disposeObject3D(m.group);
+        GAME.effects.explosion(m.pos.clone(), hitFlare ? 0.5 : 1.0, !hitFlare);
+        if (!hitFlare) {
           if (m.team === 'blue') {
             GAME.hits++;
             if (hitTarget.alive) killEnemy(hitTarget, m.pos.clone());
           } else if (hitTarget === p && p.alive) {
-            killPlayer('MISSILE IMPACT');
+            damagePlayer(55, 'MISSILE IMPACT');
           }
         }
+        GAME.missiles.splice(i, 1);
         continue;
       }
     }
@@ -2893,10 +2999,13 @@ function updateMissiles(dt) {
     if (m.life > 24 || m.pos.y < 4) {
       m.alive = false;
       scene.remove(m.group);
+      disposeObject3D(m.group);
       GAME.effects.explosion(m.pos.clone(), 0.5, false);
+      GAME.missiles.splice(i, 1);
       continue;
     }
   }
+
 }
 
 function releaseFlares(owner) {
@@ -2907,12 +3016,15 @@ function releaseFlares(owner) {
   }
   if (owner.flareCooldown > 0) return;
   owner.flares--;
-  owner.flareCooldown = 1.25;
+  owner.flareCooldown = 0.85;
   const p = GAME.player;
   AUDIO.flare();
-  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(owner.quat || owner.group.quaternion);
-  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(owner.quat || owner.group.quaternion);
-  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(owner.quat || owner.group.quaternion);
+  const ownerQuat = owner.quat || (owner.group && owner.group.quaternion);
+  if (!ownerQuat) return;
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ownerQuat);
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(ownerQuat);
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(ownerQuat);
+  const ownerSpeed = finiteNum(owner.speed, 240);
   const newFlares = [];
   for (let i = 0; i < 5; i++) {
     const pos = owner.pos.clone()
@@ -2920,8 +3032,8 @@ function releaseFlares(owner) {
       .addScaledVector(right, rand(-2.2, 2.2))
       .addScaledVector(up, rand(-2.2, 1.2));
     const vel = owner === p
-      ? forward.clone().multiplyScalar(-(owner.speed * 0.15))
-      : forward.clone().multiplyScalar(-(owner.speed * 0.12));
+      ? forward.clone().multiplyScalar(-(ownerSpeed * 0.15))
+      : forward.clone().multiplyScalar(-(ownerSpeed * 0.12));
     vel.add(new THREE.Vector3(rand(-22, 22), rand(-18, 6), rand(-22, 22)));
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: TEX_FLARE,
@@ -2956,12 +3068,18 @@ function releaseFlares(owner) {
   // 红外诱偏概率：离轴角越大、距离越远、未开加力 -> 越容易诱偏
   const targetTeam = owner === p ? 'red' : 'blue';
   for (const m of GAME.missiles) {
-    if (!m.alive || m.team !== targetTeam) continue;
-    if (m.target !== owner && !m.decoyFlare) continue;
+    if (!m.alive || m.team !== targetTeam || m.decoyFlare) continue;
+    if (m.target !== owner) continue;
     const dist = m.pos.distanceTo(owner.pos);
-    if (dist > 5200) continue;
-    const mdir = m.vel.clone().normalize();
-    const toOwner = owner.pos.clone().sub(m.pos).normalize();
+    if (!Number.isFinite(dist) || dist > 5200) continue;
+    const mdir = m.vel.clone();
+    const mlen = mdir.length();
+    if (!Number.isFinite(mlen) || mlen < 1e-6) continue;
+    mdir.multiplyScalar(1 / mlen);
+    const toOwner = owner.pos.clone().sub(m.pos);
+    const olen = toOwner.length();
+    if (!Number.isFinite(olen) || olen < 1e-6) continue;
+    toOwner.multiplyScalar(1 / olen);
     const offAxis = Math.acos(clamp(mdir.dot(toOwner), -1, 1));
     const ab = (owner.throttle || 0) > 0.9;
     let chance = 0.26 + (offAxis / (60 * DEG)) * 0.30 + (dist / 5200) * 0.16 - (ab ? 0.16 : 0);
@@ -2969,30 +3087,51 @@ function releaseFlares(owner) {
     if (Math.random() < chance) {
       const f = newFlares[randInt(0, newFlares.length - 1)];
       m.decoyFlare = f;
-      if (m.team === 'red') {
-        m.target = f;
-      }
+      m.decoyLost = false;
+      m.decoyLostTime = 0;
       if (owner === p) showToast('DECOY // 热诱弹诱偏成功');
     }
   }
 }
 
+function consumeFlare(f) {
+  if (!f || !f.alive) return;
+  f.alive = false;
+  f.life = 0;
+  if (f.sprite) {
+    scene.remove(f.sprite);
+    if (f.sprite.material) f.sprite.material.dispose();
+    f.sprite = null;
+  }
+  const idx = GAME.flares.indexOf(f);
+  if (idx >= 0) GAME.flares.splice(idx, 1);
+}
+
 function updateFlares(dt) {
   for (let i = GAME.flares.length - 1; i >= 0; i--) {
     const f = GAME.flares[i];
+    if (!f || !f.alive) {
+      GAME.flares.splice(i, 1);
+      continue;
+    }
     f.life -= dt;
     if (f.life <= 0) {
       f.alive = false;
-      scene.remove(f.sprite);
-      f.sprite.material.dispose();
+      if (f.sprite) {
+        scene.remove(f.sprite);
+        if (f.sprite.material) f.sprite.material.dispose();
+        f.sprite = null;
+      }
       GAME.flares.splice(i, 1);
       continue;
     }
     f.vel.y -= 9.8 * dt;
     f.vel.multiplyScalar(1 - 0.7 * dt);
     f.pos.addScaledVector(f.vel, dt);
-    f.sprite.material.opacity = clamp(f.life / 1.2, 0, 1);
-    f.sprite.scale.setScalar(5.5 * clamp(f.life / 2.3 + 0.2, 0.3, 1));
+    if (f.sprite) {
+      f.sprite.material.opacity = clamp(f.life / 1.2, 0, 1);
+      f.sprite.scale.setScalar(5.5 * clamp(f.life / 2.3 + 0.2, 0.3, 1));
+    }
   }
 }
 
@@ -3002,11 +3141,27 @@ function updateFlares(dt) {
 function setupEnemies() {
   const baseIds = ['su57', 'su35', 'fa18'];
   const callsigns = ['VIPER-1', 'RAVEN-2', 'WRAITH-3'];
-  const positions = [
-    new THREE.Vector3(-1450, 1530, -4800),
-    new THREE.Vector3(950, 1120, -5700),
-    new THREE.Vector3(1650, 300, -3950)
-  ];
+  // 每次开局随机刷新敌机位置：玩家从 (0,1450,0) 出发，敌机撒在前方一片合理交战区内
+  // （z 偏负、高度覆盖低空到中空），并保证三机之间最小间距避免堆叠。
+  const positions = [];
+  const minSep = 900;
+  let sepAttempts = 0;
+  while (positions.length < 3 && sepAttempts < 200) {
+    sepAttempts++;
+    const cand = new THREE.Vector3(
+      rand(-2500, 2500),
+      rand(250, 1800),
+      rand(-6500, -4000)
+    );
+    let ok = true;
+    for (const p of positions) {
+      if (p.distanceTo(cand) < minSep) { ok = false; break; }
+    }
+    if (ok) positions.push(cand);
+  }
+  while (positions.length < 3) {
+    positions.push(new THREE.Vector3(rand(-2500, 2500), rand(250, 1800), rand(-6500, -4000)));
+  }
   for (let i = 0; i < 3; i++) {
     const base = AIRCRAFT[baseIds[i]];
     const spec = Object.assign({}, base);
@@ -3034,7 +3189,7 @@ function setupEnemies() {
       state: 'PATROL',
       patrolAngle: rand(0, TAU),
       home: pos.clone(),
-      fireCooldown: rand(3, 7),
+      fireCooldown: rand(6, 11),
       flareCooldown: 0,
       aimTime: 0,
       trailTimer: 0,
@@ -3103,8 +3258,8 @@ function updateEnemyAI(e, dt) {
     desiredDir.y += 0.25;
   } else if (e.state === 'ATTACK') {
     const playerVel = eVelocityM(p);
-    const timeTo = clamp(dist / 720, 0, 4.5);
-    const aim = p.pos.clone().addScaledVector(playerVel, timeTo * 0.62);
+    const timeTo = clamp(dist / 760, 0, 4.0);
+    const aim = p.pos.clone().addScaledVector(playerVel, timeTo * 0.5);
     desiredDir.copy(aim).sub(e.pos).normalize();
     if (dist < 1300) {
       desiredDir.y += 0.08;
@@ -3122,22 +3277,31 @@ function updateEnemyAI(e, dt) {
   // 贴海避撞 / 高度限制
   if (e.pos.y < 260 && desiredDir.y < 0.10) desiredDir.y = 0.45;
   if (e.pos.y > 6500 && desiredDir.y > 0) desiredDir.y = -0.18;
-  desiredDir.normalize();
+  if (!Number.isFinite(desiredDir.x + desiredDir.y + desiredDir.z) || desiredDir.lengthSq() < 1e-8) {
+    desiredDir.set(0, 0, -1);
+  } else {
+    desiredDir.normalize();
+  }
 
   const desiredQuat = quaternionFromForward(desiredDir, new THREE.Vector3(0, 1, 0));
   const local = desiredDir.clone().applyQuaternion(e.quat.clone().invert());
   const bank = clamp(-local.x * 2.2, -1.05, 1.05);
   const bankQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), bank);
   desiredQuat.multiply(bankQ);
-  const turnSpeed = e.state === 'EVADE' ? 2.5 : 1.5;
+  const turnSpeed = e.state === 'EVADE' ? 2.15 : 1.25;
   e.quat.slerp(desiredQuat, 1 - Math.exp(-turnSpeed * dt));
   e.group.quaternion.copy(e.quat);
 
   const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(e.quat);
-  let targetSpeed = e.state === 'EVADE' ? 360 : (e.state === 'ATTACK' ? 298 : 245);
+  let targetSpeed = e.state === 'EVADE' ? 342 : (e.state === 'ATTACK' ? 286 : 242);
   targetSpeed *= (0.78 + (e.spec.thrust / 18) * 0.26);
   e.speed = damp(e.speed, targetSpeed, 0.8, dt);
+  if (!Number.isFinite(e.speed)) e.speed = 250;
   e.pos.addScaledVector(fwd, e.speed * dt);
+  if (!Number.isFinite(e.pos.x + e.pos.y + e.pos.z)) {
+    killEnemy(e, e.pos.clone());
+    return;
+  }
   if (e.pos.y < 15) {
     e.pos.y = 15;
     killEnemy(e, e.pos.clone());
@@ -3173,10 +3337,10 @@ function updateEnemyAI(e, dt) {
 
   // AI 锁定与发射
   const angle = angleToTarget(e.pos, fwd, p.pos);
-  const inRange = dist < 6900 && dist > 500 && dist < playerStealthRange;
-  const inCone = angle < (16 + e.spec.stealth * 2.5) * DEG;
+  const inRange = dist < 5800 && dist > 500 && dist < playerStealthRange;
+  const inCone = angle < (13 + e.spec.stealth * 2.0) * DEG;
   if (p.alive && e.state === 'ATTACK' && inRange && inCone && (!threat || threat.pos.distanceTo(e.pos) > 1800)) {
-    const lockNeed = 2.1 + p.spec.stealth * 5.2;
+    const lockNeed = 3.2 + p.spec.stealth * 6.0;
     e.aimTime += dt;
     if (e.aimTime > lockNeed && e.fireCooldown <= 0) {
       const efwd = fwd.clone();
@@ -3184,10 +3348,10 @@ function updateEnemyAI(e, dt) {
       const eup = new THREE.Vector3(0, 1, 0).applyQuaternion(e.quat);
       spawnMissile(e, p, 'red', efwd, eright, eup);
       e.aimTime = 0;
-      e.fireCooldown = rand(8, 12);
+      e.fireCooldown = rand(12, 18);
     }
   } else {
-    e.aimTime = Math.max(0, e.aimTime - dt * 0.7);
+    e.aimTime = Math.max(0, e.aimTime - dt * 0.55);
   }
 }
 
@@ -3195,13 +3359,12 @@ function findThreatFor(entity) {
   let best = null;
   let bestD = Infinity;
   for (const m of GAME.missiles) {
-    if (!m.alive) continue;
+    if (!m || !m.alive || m.decoyFlare) continue;
     if (entity === GAME.player && m.team !== 'red') continue;
     if (entity !== GAME.player && m.team !== 'blue') continue;
-    if (m.target !== entity && m.decoyFlare) continue;
     if (m.target !== entity) continue;
     const d = m.pos.distanceTo(entity.pos);
-    if (d < 5600 && d < bestD) {
+    if (Number.isFinite(d) && d < 5600 && d < bestD) {
       bestD = d;
       best = m;
     }
@@ -3224,8 +3387,38 @@ function killEnemy(enemy, atPos) {
   showToast('TARGET DESTROYED // 击落 ' + enemy.callsign);
   AUDIO.explosion(1);
   if (GAME.kills >= 3) {
-    setTimeout(() => endGame(true), 900);
+    if (GAME.resultTimer) clearTimeout(GAME.resultTimer);
+    GAME.resultTimer = setTimeout(() => {
+      GAME.resultTimer = null;
+      endGame(true);
+    }, 900);
   }
+}
+
+function damagePlayer(amount, reason) {
+  const p = GAME.player;
+  if (!p || !p.alive || GAME.over) return;
+  const dmg = Math.max(0, finiteNum(amount, 0));
+  if (dmg <= 0) return;
+  p.hp = Math.max(0, p.hp - dmg);
+  p.shake = Math.min(1.2, p.shake + 0.6);
+  GAME.cameraShake = Math.max(GAME.cameraShake, 0.9);
+  AUDIO.hit();
+  if (GAME.effects) GAME.effects.explosion(p.pos.clone(), 0.45, false);
+  const flash = document.getElementById('damageFlash');
+  if (flash) {
+    if (GAME.damageFlashTimer) clearTimeout(GAME.damageFlashTimer);
+    flash.style.opacity = '0.82';
+    GAME.damageFlashTimer = setTimeout(() => {
+      if (GAME.player === p) flash.style.opacity = '0';
+      GAME.damageFlashTimer = null;
+    }, 160);
+  }
+  if (p.hp <= 0) {
+    killPlayer(reason || 'HULL FAILURE');
+    return;
+  }
+  showToast('HULL HIT // 结构受损 ' + Math.round(p.hp) + '%');
 }
 
 function killPlayer(reason) {
@@ -3233,17 +3426,33 @@ function killPlayer(reason) {
   if (!p || !p.alive) return;
   p.alive = false;
   p.hp = 0;
+  p.missileAlert = false;
+  p.incoming = null;
+  p.stall = false;
+  GAME.incoming = null;
   GAME.effects.explosion(p.pos.clone(), 1.7, true);
   GAME.cameraShake = 1.5;
   AUDIO.explosion(1);
   p.group.visible = false;
   if (GAME.cockpit) GAME.cockpit.visible = false;
   document.getElementById('damageFlash').style.opacity = '0.9';
-  setTimeout(() => endGame(false, reason), 850);
+  if (GAME.resultTimer) clearTimeout(GAME.resultTimer);
+  GAME.resultTimer = setTimeout(() => {
+    GAME.resultTimer = null;
+    endGame(false, reason);
+  }, 850);
 }
 
 function endGame(win, reason) {
   if (GAME.over) return;
+  if (GAME.resultTimer) {
+    clearTimeout(GAME.resultTimer);
+    GAME.resultTimer = null;
+  }
+  if (GAME.damageFlashTimer) {
+    clearTimeout(GAME.damageFlashTimer);
+    GAME.damageFlashTimer = null;
+  }
   GAME.over = true;
   GAME.won = win;
   GAME.running = false;
@@ -3261,7 +3470,7 @@ function endGame(win, reason) {
   const acc = GAME.fired > 0 ? Math.round(GAME.hits / GAME.fired * 100) : 0;
   document.getElementById('resAcc').textContent = String(acc);
   document.getElementById('resFired').textContent = String(GAME.fired);
-  document.getElementById('resMaxG').textContent = GAME.maxG.toFixed(1);
+  document.getElementById('resMaxG').textContent = finiteNum(GAME.maxG, 1).toFixed(1);
   overlay.classList.add('show');
   document.getElementById('topbar').classList.remove('show');
 }
@@ -3352,11 +3561,59 @@ function updateCamera(dt, time) {
 /* =====================================================================
    13 // 场景生命周期
    ===================================================================== */
-function startGame(aircraftId) {
+function disposeObject3D(root) {
+  if (!root) return;
+  const geometries = new Set();
+  const materials = new Set();
+  root.traverse(obj => {
+    // Sprite 共用 Three.js 内部几何体，不能在这里释放
+    if (obj.geometry && !obj.isSprite && !geometries.has(obj.geometry)) {
+      geometries.add(obj.geometry);
+      obj.geometry.dispose();
+    }
+    const list = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+    for (const mat of list) {
+      if (!mat || materials.has(mat)) continue;
+      materials.add(mat);
+      mat.dispose();
+    }
+  });
+}
+
+function disposeGameWorld() {
   if (GAME.resultTimer) {
     clearTimeout(GAME.resultTimer);
     GAME.resultTimer = null;
   }
+  if (GAME.damageFlashTimer) {
+    clearTimeout(GAME.damageFlashTimer);
+    GAME.damageFlashTimer = null;
+  }
+  if (GAME.scene) disposeObject3D(GAME.scene);
+  GAME.scene = null;
+  GAME.camera = null;
+  GAME.player = null;
+  GAME.enemies = [];
+  GAME.missiles = [];
+  GAME.flares = [];
+  GAME.markers = [];
+  GAME.playerMarker = null;
+  GAME.effects = null;
+  GAME.cockpit = null;
+  GAME.incoming = null;
+  GAME.camInited = false;
+  GAME.elapsed = 0;
+  scene = null;
+  camera = null;
+  skyMesh = null;
+  oceanMesh = null;
+  cloudGroup = null;
+  tacticalMarkers = [];
+  currentWorldTime = 0;
+}
+
+function startGame(aircraftId) {
+  disposeGameWorld();
   AUDIO.ensure();
   AUDIO.setPaused(false);
   buildWorld();
@@ -3381,10 +3638,13 @@ function startGame(aircraftId) {
   GAME.enemies = [];
   GAME.incoming = null;
   GAME.lastAlertState = false;
+  GAME.telemetryTimer = 0;
   REMOTE.fireQueue = 0;
   REMOTE.flareQueue = 0;
   REMOTE.active = false;
   GAME.cloud = { lastRx: 0, source: '', connected: false };
+  document.getElementById('damageFlash').style.opacity = '0';
+  document.getElementById('blackout').style.opacity = '0';
 
   const spec = AIRCRAFT[aircraftId] || AIRCRAFT.su35;
   GAME.selectedId = spec.id;
@@ -3536,9 +3796,14 @@ function hudText(ctx, text, x, y, size = 10, align = 'left', color = HUD_COLOR) 
 }
 function projectToScreen(worldPos, w, h) {
   const cam = GAME.camera;
-  if (!cam) return { x: 0, y: 0, onScreen: false, inFront: false };
+  if (!cam || !worldPos || !Number.isFinite(worldPos.x + worldPos.y + worldPos.z)) {
+    return { x: 0, y: 0, onScreen: false, inFront: false };
+  }
   const camSpace = worldPos.clone().applyMatrix4(cam.matrixWorldInverse);
   const v = worldPos.clone().project(cam);
+  if (!Number.isFinite(v.x) || !Number.isFinite(v.y) || !Number.isFinite(camSpace.z)) {
+    return { x: 0, y: 0, onScreen: false, inFront: false };
+  }
   return {
     x: (v.x * 0.5 + 0.5) * w,
     y: (-v.y * 0.5 + 0.5) * h,
@@ -3987,7 +4252,7 @@ function drawRWR(ctx, p, w, h, s) {
   }
   // 来袭导弹告警
   for (const m of GAME.missiles) {
-    if (!m.alive || m.team !== 'red') continue;
+    if (!m || !m.alive || m.team !== 'red' || m.decoyFlare) continue;
     const local = m.pos.clone().sub(p.pos).applyQuaternion(inv);
     if (local.length() > 12000) continue;
     const bearing = Math.atan2(local.x, -local.z);
@@ -4017,7 +4282,7 @@ function drawWarnings(ctx, p, cx, cy, w, h, s, heading) {
     hudText(ctx, 'MISSILE ALERT', cx, 78 + HUD_STATE.shakeY * 0.2, 15 * s, 'center', c);
     hudText(ctx, 'FLARES  [ SPACE ]', cx, 96 + HUD_STATE.shakeY * 0.2, 8 * s, 'center', c);
     // 来袭方向箭头
-    if (GAME.incoming) {
+    if (GAME.incoming && GAME.incoming.missile && GAME.incoming.missile.alive) {
       const inv = p.quat.clone().invert();
       const local = GAME.incoming.missile.pos.clone().sub(p.pos).applyQuaternion(inv);
       const bearing = Math.atan2(local.x, -local.z);
@@ -4435,10 +4700,10 @@ function restartMission() {
 }
 
 function returnToHangar() {
+  GAME.mode = 'hangar';
   GAME.running = false;
   GAME.over = false;
   GAME.paused = false;
-  GAME.mode = 'hangar';
   document.getElementById('resultOverlay').classList.remove('show');
   document.getElementById('pauseOverlay').classList.remove('show');
   document.getElementById('topbar').classList.remove('show');
@@ -4446,6 +4711,7 @@ function returnToHangar() {
   document.getElementById('blackout').style.opacity = '0';
   document.getElementById('damageFlash').style.opacity = '0';
   AUDIO.setPaused(true);
+  disposeGameWorld();
   resizePreview();
   if (document.exitPointerLock) document.exitPointerLock();
 }
@@ -4464,42 +4730,57 @@ function setupCloudLink() {
    18 // 主循环
    ===================================================================== */
 let lastFrame = performance.now();
+let runtimeErrorCount = 0;
+
+function reportRuntimeError(err) {
+  runtimeErrorCount++;
+  if (runtimeErrorCount <= 5) {
+    console.error('[PIXEL ACE] runtime error:', err);
+  } else if (runtimeErrorCount === 6) {
+    console.warn('[PIXEL ACE] further runtime errors suppressed');
+  }
+}
 
 function animate(now) {
+  // 先预约下一帧，任何单帧异常都不会让主循环永久停摆
+  requestAnimationFrame(animate);
   const rawDt = (now - lastFrame) / 1000;
   const dt = clamp(isFinite(rawDt) ? rawDt : 0.016, 0.001, 0.05);
   lastFrame = now;
 
-  if (GAME.mode === 'hangar') {
-    try { renderPreview(now); } catch (e) { /* 预览失败不阻断主流程 */ }
-  } else if (GAME.scene && GAME.camera) {
-    if (GAME.running && !GAME.paused) {
-      updateGame(dt);
-      if (GAME.player) {
-        AUDIO.update(dt, {
-          speed: GAME.player.speed,
-          throttle: GAME.player.throttle,
-          stall: GAME.player.stall,
-          gLoad: GAME.player.gLoad,
-          lock: GAME.player.lock,
-          lockState: GAME.player.lockState,
-          missileAlert: GAME.player.missileAlert,
-          alive: GAME.player.alive
-        });
+  try {
+    if (GAME.mode === 'hangar') {
+      try { renderPreview(now); } catch (e) { /* 预览失败不阻断主流程 */ }
+    } else if (GAME.scene && GAME.camera) {
+      if (GAME.running && !GAME.paused) {
+        updateGame(dt);
+        if (GAME.player) {
+          AUDIO.update(dt, {
+            speed: GAME.player.speed,
+            throttle: GAME.player.throttle,
+            stall: GAME.player.stall,
+            gLoad: GAME.player.gLoad,
+            lock: GAME.player.lock,
+            lockState: GAME.player.lockState,
+            missileAlert: GAME.player.missileAlert,
+            alive: GAME.player.alive
+          });
+        }
+      } else if (GAME.over && GAME.effects) {
+        GAME.effects.update(dt);
       }
-    } else if (GAME.over && GAME.effects) {
-      GAME.effects.update(dt);
-    }
 
-    renderer.render(GAME.scene, GAME.camera);
-    drawHUD(dt);
+      renderer.render(GAME.scene, GAME.camera);
+      drawHUD(dt);
+    }
+  } catch (err) {
+    reportRuntimeError(err);
   }
 
   if (now - lastBadgeUpdate > 1000) {
     lastBadgeUpdate = now;
     updateRemoteBadge();
   }
-  requestAnimationFrame(animate);
 }
 
 /* =====================================================================
