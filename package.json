@@ -1,0 +1,15 @@
+{
+  "name": "pixel-ace-cloud-hunt",
+  "version": "1.0.0",
+  "description": "像素皇牌：云端猎杀 —— PS1 复古像素画风的现代空战，电脑端主游戏 + 手机端体感操纵杆双屏联动",
+  "main": "index.html",
+  "scripts": {
+    "start": "python -m http.server 8080",
+    "bridge": "node ws_bridge.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "keywords": ["threejs", "air-combat", "game", "ps1", "pixel"],
+  "license": "MIT"
+}

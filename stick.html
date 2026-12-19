@@ -373,6 +373,7 @@
       <div class="tele-item">ALT<b id="telAlt">---</b></div>
       <div class="tele-item lock">LOCK<b id="telLock">SEARCH</b></div>
       <div class="tele-item">KILL<b id="telKill">0/3</b></div>
+      <div class="tele-item">MODE<b id="telMode">空战</b></div>
       <div class="tele-item">T+<b id="telTime">00:00</b></div>
     </div>
     <div class="hint">同一浏览器同源打开 <b>index.html</b> 与 <b>stick.html</b><br>跨设备请按代码注释替换为 WebSocket</div>
@@ -384,6 +385,12 @@
     <div class="rotate-ico"></div>
     <h2>请横屏使用</h2>
     <p>横屏可以获得更大的操纵区域与更舒服的双拇指布局。旋转设备后将自动进入驾驶界面。</p>
+    <p style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line2);font-size:8px;line-height:1.9;color:var(--muted);">
+      <b style="color:var(--lime);">配对提示</b><br>
+      电脑端先打开 <b style="color:var(--cyan);">index.html</b> 进入游戏<br>
+      本机与电脑需在同一浏览器同源页面<br>
+      陀螺仪模式需 HTTPS 授权
+    </p>
     <button class="btn primary" id="rotateContinue">仍然继续</button>
   </div>
 </div>
@@ -440,23 +447,32 @@ class AceTransport {
   constructor(onMessage) {
     this.onMessage = onMessage;
     this.bc = null;
+    this.ws = null;
     this.lastInId = '';
+    // 【稳定优先】总是先初始化 BroadcastChannel 作为保底通道；
+    // 若配了 ?ws=ws://... 再叠加 WebSocket（ws 断了 BC 仍在工作）。
     try {
       if ('BroadcastChannel' in window) {
         this.bc = new BroadcastChannel(CHANNEL_NAME);
         this.bc.onmessage = ev => this.deliver(ev.data);
       }
-    } catch (e) {
-      this.bc = null;
-    }
+    } catch (e) { this.bc = null; }
     window.addEventListener('storage', ev => {
       if (!this.bc && ev.key === LS_OUT && ev.newValue) {
         try { this.deliver(JSON.parse(ev.newValue)); } catch (err) { /* 忽略损坏消息 */ }
       }
     });
+    try {
+      let wsUrl = new URLSearchParams(location.search).get('ws');
+      // 自动连桥：非 localhost 访问时，默认连同主机的 8090 中继桥（手机↔电脑跨设备）
+      if (!wsUrl && location.hostname && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        wsUrl = 'ws://' + location.hostname + ':8090';
+      }
+      if (wsUrl) this.connectWS(wsUrl);
+    } catch (e) { /* 参数解析失败就用默认通道 */ }
     // localStorage 模式需要轮询：storage 事件不会在同一标签页触发
     this.pollTimer = setInterval(() => {
-      if (this.bc) return;
+      if (this.ws || this.bc) return;
       try {
         const raw = localStorage.getItem(LS_OUT);
         if (raw) {
@@ -465,6 +481,16 @@ class AceTransport {
         }
       } catch (e) { /* 存储不可用 */ }
     }, 90);
+  }
+  connectWS(url) {
+    try {
+      this.ws = new WebSocket(url);
+      this.ws.onmessage = ev => {
+        try { this.deliver(JSON.parse(ev.data)); } catch (e) { /* 忽略损坏帧 */ }
+      };
+      this.ws.onclose = () => { this.ws = null; };
+      this.ws.onerror = () => { /* 连接失败回退默认通道 */ };
+    } catch (e) { this.ws = null; }
   }
   deliver(raw) {
     if (!raw || typeof raw !== 'object') return;
@@ -476,6 +502,10 @@ class AceTransport {
     const payload = Object.assign({}, msg, {
       _id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
     });
+    // 优先走 WebSocket（跨设备），其次 BroadcastChannel，最后 localStorage
+    if (this.ws && this.ws.readyState === 1) {
+      try { this.ws.send(JSON.stringify(payload)); return; } catch (e) { /* 发送失败回退 */ }
+    }
     if (this.bc) {
       try { this.bc.postMessage(payload); } catch (e) { /* 通道不可用 */ }
     } else {
@@ -483,7 +513,9 @@ class AceTransport {
     }
   }
   get mode() {
-    return this.bc ? 'BROADCAST' : 'LOCAL';
+    if (this.ws) return 'WS';
+    if (this.bc) return 'BROADCAST';
+    return 'LOCAL';
   }
 }
 
@@ -522,7 +554,9 @@ const TELEMETRY = {
   lockState: 'SEARCH',
   target: '---',
   kills: 0,
-  time: 0
+  time: 0,
+  gameMode: 'air', // 【手机适配】当前任务模式：air=空战 / bombing=轰炸
+  totalTargets: 3
 };
 
 const STICK = {
@@ -566,6 +600,7 @@ const dom = {
   telAlt: document.getElementById('telAlt'),
   telLock: document.getElementById('telLock'),
   telKill: document.getElementById('telKill'),
+  telMode: document.getElementById('telMode'),
   telTime: document.getElementById('telTime'),
   secureNote: document.getElementById('secureNote'),
   toast: document.getElementById('toast'),
@@ -617,9 +652,14 @@ function handleIncoming(msg) {
     TELEMETRY.target = msg.target || '---';
     TELEMETRY.kills = Number(msg.kills) || 0;
     TELEMETRY.time = Number(msg.time) || 0;
+    TELEMETRY.gameMode = msg.gameMode || 'air'; // 【手机适配】空战 vs 轰炸
+    TELEMETRY.totalTargets = Number(msg.totalTargets) || 3;
     updateTelemetryUI();
     if (!STATE.connected) {
       STATE.connected = true;
+      // 【真机配对】首次收到电脑端数据流时提示
+      toast('已连接电脑端 // LINK ESTABLISHED');
+      if (navigator.vibrate) navigator.vibrate(20);
     }
   } else if (msg.type === 'welcome') {
     STATE.connected = true;
@@ -638,11 +678,21 @@ function updateTelemetryUI() {
   dom.telSpeed.textContent = TELEMETRY.speed > 0 ? String(TELEMETRY.speed) : '---';
   dom.telAlt.textContent = TELEMETRY.alt > 0 ? String(TELEMETRY.alt) : '---';
   dom.telLock.textContent = TELEMETRY.lockState + (TELEMETRY.lock > 0 ? ' ' + TELEMETRY.lock + '%' : '');
-  dom.telKill.textContent = TELEMETRY.kills + '/3';
+  // 【手机适配】按模式显示战果：空战 KILL x/3，轰炸 BOMB x/N
+  const isBomb = TELEMETRY.gameMode === 'bombing';
+  const total = TELEMETRY.totalTargets || 3;
+  dom.telKill.textContent = (isBomb ? 'BOMB ' : 'KILL ') + TELEMETRY.kills + '/' + total;
+  // 模式标签：让操作员一眼知道当前任务
+  if (dom.telMode) dom.telMode.textContent = isBomb ? '轰炸' : '空战';
   dom.telTime.textContent = fmtTime(TELEMETRY.time);
   const locked = TELEMETRY.lockState === 'LOCK';
+  // 【真机触觉】SEARCH/TRACK → LOCK 跳变时震一下，提示"可发射"
+  if (locked && !TELEMETRY._wasLocked) {
+    if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+  }
+  TELEMETRY._wasLocked = locked;
   dom.fireBtn.classList.toggle('locked', locked);
-  dom.fireSub.textContent = locked ? 'LOCK // 可发射' : 'FIRE / FOX-2';
+  dom.fireSub.textContent = locked ? 'LOCK // 可发射' : (isBomb ? 'FIRE / AGM' : 'FIRE / FOX-2');
   const color = TELEMETRY.lockState === 'LOCK' ? 'var(--red)' : (TELEMETRY.lockState === 'TRACK' ? 'var(--amber)' : 'var(--muted)');
   dom.telLock.style.color = color;
 }
@@ -814,15 +864,29 @@ function onDeviceOrientation(ev) {
   let dr = (axes.roll - STATE.zeroGamma) / 38 * STATE.sensitivity;
   if (STATE.invertPitch) dp = -dp;
   if (STATE.invertRoll) dr = -dr;
-  // 死区
-  if (Math.abs(dp) < 0.055) dp = 0;
-  if (Math.abs(dr) < 0.055) dr = 0;
-  dp = norm(dp);
-  dr = norm(dr);
-  // 一阶低通平滑
-  const alpha = 0.17;
-  STATE.smoothPitch = STATE.smoothPitch * (1 - alpha) + dp * alpha;
-  STATE.smoothRoll = STATE.smoothRoll * (1 - alpha) + dr * alpha;
+  // 软死区：中心附近斜坡渐入，避免跨死区瞬间跳变
+  const DEAD = 0.06;
+  const applyDead = (v) => {
+    const a = Math.abs(v);
+    if (a < DEAD) return 0;
+    return (a - DEAD) / (1 - DEAD) * Math.sign(v);
+  };
+  dp = applyDead(dp);
+  dr = applyDead(dr);
+  // 响应曲线：中心段(精细微调)缓、大段(急转)快
+  const curve = (v) => {
+    const s = Math.sign(v), a = Math.abs(v);
+    return s * (0.45 * a + 0.55 * a * a);
+  };
+  dp = norm(curve(dp));
+  dr = norm(curve(dr));
+  // 自适应低通：静止时强滤波(抗抖)，快速动时弱滤波(跟手)
+  const errP = Math.abs(dp - STATE.smoothPitch);
+  const errR = Math.abs(dr - STATE.smoothRoll);
+  const alphaP = Math.min(0.55, 0.16 + errP * 2.6);
+  const alphaR = Math.min(0.55, 0.16 + errR * 2.6);
+  STATE.smoothPitch = STATE.smoothPitch * (1 - alphaP) + dp * alphaP;
+  STATE.smoothRoll = STATE.smoothRoll * (1 - alphaR) + dr * alphaR;
   if (STATE.mode === 'gyro') {
     dom.gyroDot.style.left = (50 + STATE.smoothRoll * 34) + '%';
     dom.gyroDot.style.top = (50 - STATE.smoothPitch * 34) + '%';
@@ -833,7 +897,10 @@ function onDeviceOrientation(ev) {
 }
 
 async function requestGyro() {
-  if (!isSecureForGyro()) {
+  // 仅 iOS Safari 要求「HTTPS + 显式授权」；
+  // Android Chrome / 桌面浏览器在 http 下也能直接读陀螺仪，不再误杀。
+  const needsSecure = (typeof DeviceOrientationEvent.requestPermission === 'function');
+  if (needsSecure && !isSecureForGyro()) {
     STATE.gyroDenied = true;
     setMode('stick');
     toast('陀螺仪需要 HTTPS / localhost，已切换虚拟摇杆');

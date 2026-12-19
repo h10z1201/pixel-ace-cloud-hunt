@@ -1,9 +1,15 @@
 # 像素皇牌：云端猎杀 · PIXEL ACE
 
-一个纯前端、零外部模型/音频的 WebGL 空战 Demo。所有战机外形、贴图与音效均由代码实时生成，仅通过 CDN 引入 Three.js r128。
+一个纯前端、零外部模型/音频的 WebGL 空战游戏。所有战机外形、贴图与音效均由代码实时生成，仅通过 CDN 引入 Three.js r128。
 
-- `index.html`：主游戏（机库选机 + 空战）
-- `stick.html`：同源手机/平板虚拟摇杆页面
+- `index.html`：主游戏（机库选机 + 空战猎杀 / 沙漠轰炸双模式）
+- `stick.html`：手机端体感操纵杆（陀螺仪 + 虚拟摇杆兜底）
+- `ws_bridge.js`：手机 ↔ 电脑跨设备中继桥（Node WebSocket）
+
+## 双模式玩法
+
+- **空战猎杀**：锁定并击落 3 架敌机。五代机大离轴 HMD，四代机窄离轴 HUD。
+- **沙漠轰炸**：在沙漠地带清理 7 个地面目标（防空炮 + 装甲载具），防空炮会还手。
 
 ## 赛事背景
 
@@ -61,29 +67,33 @@ py -m http.server 8080
 
 > Three.js 通过 CDN 加载，首次运行需要联网。建议使用 Chrome / Edge 等支持 WebGL 的现代浏览器。
 
-## 手机端访问（同一 Wi-Fi）
+## 手机端体感遥控（同一 Wi-Fi / 热点）
 
-1. 电脑与手机连接同一 Wi-Fi。
-2. 在电脑上查看局域网 IPv4 地址：
+跨设备真遥控需要两步：**网页服务 + 中继桥**。
 
+1. 装一次依赖（中继桥用 `ws`）：
+   ```powershell
+   npm install
+   ```
+2. 电脑上同时开两个服务：
+   ```powershell
+   python -m http.server 8080   # 网页服务
+   node ws_bridge.js           # 中继桥（监听 8090）
+   ```
+3. 查电脑局域网 IP（如 `192.168.1.23`）：
    ```powershell
    ipconfig
    ```
+4. 电脑浏览器开主游戏：`http://192.168.1.23:8080/index.html`
+5. 手机浏览器开操纵杆：`http://192.168.1.23:8080/stick.html`
+   - 手机点「请求陀螺仪」→ 自然握姿「校准中立位」
+   - 两端会**自动连上 8090 桥**，无需手输参数
+6. 若 Windows 防火墙弹窗，请允许 Python / Node 访问专用网络（含 8090 端口）。
 
-   找到当前网卡（如「无线局域网适配器 WLAN」）下的 `IPv4 地址`，例如 `192.168.1.23`。
-3. 保持静态服务器运行，在手机浏览器打开：
+说明：
 
-   ```text
-   http://192.168.1.23:8080/stick.html
-   ```
-
-   主游戏页面为同一地址下的 `/index.html`。
-4. 摇杆页建议横屏使用；若 Windows 防火墙弹出提示，请允许 Python 访问专用网络。
-
-注意：
-
-- 当前版本的输入通道为 `BroadcastChannel` + `localStorage`，仅在同一浏览器、同源页面之间有效。手机通过电脑 IP 打开 `stick.html` 可以正常加载界面，但要让手机真正遥控电脑上的游戏，需要按 `stick.html` 内注释把 `Transport` 替换为 WebSocket / WebRTC 传输层。
-- 手机陀螺仪模式需要 HTTPS 或 localhost；通过局域网 HTTP 访问时会自动回退到虚拟摇杆模式。
+- 安卓 Chrome 在 http 下即可直接用陀螺仪；仅 iOS Safari 才需要 HTTPS + 显式授权。
+- 同一浏览器双标签演示时无需开桥（BroadcastChannel 自动生效）。
 
 ## 技术说明
 

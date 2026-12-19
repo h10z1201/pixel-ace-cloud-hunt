@@ -1,0 +1,14 @@
+# 依赖（clone 后 npm install 即可）
+node_modules/
+
+# 自签证书（绑定本机热点 IP，别人用不了，且含私钥）
+cert.pem
+key.pem
+
+# HTTPS 自签服务器（仅 iOS 备用方案，依赖上面的证书，普通用户用 http+桥即可）
+https_server.py
+
+# 日志 / 临时
+*.log
+.DS_Store
+Thumbs.db
